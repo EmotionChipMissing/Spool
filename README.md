@@ -16,7 +16,8 @@ Android 8.0 or newer · ARM64 · Bluetooth Classic
 
 Start with a blank roll or choose from 115 editable templates. Move and resize text, images, QR codes, Code 128 barcodes, shapes and artwork. Save the finished label or keep a reusable template on your phone.
 
-- **[34 label fonts](screenshots/font-guide.png)** · Preview your own text in each font. Filter by style or search by name, all offline.
+- **English and فارسی** · [Switch languages](GUIDE.md#use-spool-in-persian) in the Printer tab. Design and print Persian labels in either language.
+- **44 offline fonts** · Preview your own words in [10 Persian fonts](screenshots/persian-fonts.png) and [34 more typefaces](screenshots/font-guide.png). Filter by style or search by name.
 - **Parts drawers** · 50 electronics templates, 120 schematic symbols and numbered batches of up to 100 labels.
 - **Everyday labels** · 50 designs for storage, the kitchen, the workshop and small businesses.
 - **Gothic collection** · 15 bookplates, bottle labels, seals and other designs with blackletter type and reusable ornaments.

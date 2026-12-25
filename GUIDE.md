@@ -8,12 +8,30 @@ On **Home**, tap the moon beside the printer button to turn on dark mode. Tap th
 
 <p align="center"><img src="screenshots/home.png" alt="Light mode with a moon beside the printer on Home" width="38%"> <img src="screenshots/home-dark.png" alt="Dark mode with a sun beside the printer on Home" width="37%"></p>
 
+## Use Spool in Persian
+
+Tap **Printer → Language · فارسی**. Spool remembers your preference. To return to English, open **چاپگر** and tap the language button. Text you put on a label stays as you wrote it.
+
+<p dir="rtl" lang="fa">برای فارسی کردن برنامه، در بخش <b>Printer</b> روی دکمهٔ زبان بزنید. برای انتخاب قلم فارسی، <b>متن ← قلم ← فارسی</b> را باز کنید. می‌توانید اندازه‌ها را با رقم‌های فارسی یا انگلیسی وارد کنید.</p>
+
+<p align="center"><img src="screenshots/persian-home.png" alt="Spool Home in Persian" width="35%"> <img src="screenshots/persian-font-picker.png" alt="Persian type previews with mixed letters and numbers" width="35%"></p>
+
 ## Connect your printer
 
 1. Load a roll of gap labels, set the printer to Gap mode and turn on Bluetooth on your phone. Disconnect any other app using the printer.
 2. Open **Printer**, select your model and tap **Find printer**. Grant Nearby devices access when Android asks. Older Android versions may ask for location permission for Bluetooth discovery.
 3. Choose your printer. An M220 may appear as Q198. Confirm that the model and roll match your printer.
-4. Under **Loaded paper**, choose the shape, size and stock. Spool checks the width against the printer profile. The label height range in Spool is 10–150 mm. Check the physical roll specifications as well.
+4. Under **Loaded paper**, choose the shape, size and stock. Spool checks the size against your printer profile. Check the physical roll specifications as well.
+
+### Read the dimensions
+
+**Height ↕** follows the paper feed. **Length ↔** runs across the roll. A resistor label that feeds 25 mm and measures 50 mm across reads **Height 25 × Length 50 mm**. The first field changes the height. Round labels use one diameter.
+
+<p dir="rtl" lang="fa"><b>ارتفاع ↕</b> در جهت حرکت کاغذ و <b>طول ↔</b> در راستای عرض رول است. برای مثال، برچسب مقاومت <b>۲۵ میلی‌متر ارتفاع و ۵۰ میلی‌متر طول</b> دارد. برای برچسب گرد فقط قطر را وارد کنید.</p>
+
+Spool accepts heights of 10–150 mm. The [roll width](README.md#printer-support) sets the allowed length for your printer.
+
+<p align="center"><img src="screenshots/size.png" alt="English size fields for height and length" width="36%"> <img src="screenshots/persian-size.png" alt="The same height and length controls in Persian" width="37%"></p>
 
 ## Design and save
 
@@ -29,7 +47,9 @@ Choose **Save** and select a label or template. Opening a saved template creates
 
 Type a few words, then tap **Font**. To change an existing text layer, select it and tap **Edit → Font**. Each row previews your words in that typeface. If the text box is empty, the picker shows “Black Rose 07”.
 
-Browse [all 34 print samples](screenshots/font-guide.png) or choose a style in the picker. Swipe the filter row for Goofy, Cute, Professional, Serious, Script, Technical, Gothic and Vintage. You can also search by name or try a keyword like `mono`, `pixel` or `comic`.
+Browse [10 Persian print samples](screenshots/persian-fonts.png) and [34 other font samples](screenshots/font-guide.png). Tap the down arrow for the complete list of styles. You can also search by name or try a keyword like mono, pixel or comic.
+
+To use a Persian font, choose **Farsi** or start typing in Persian. The list narrows to compatible fonts. Try Vazirmatn for a small parts drawer or IranNastaliq for a decorative label. **+ IRANSans** lets you import your own IRANSans TTF or OTF up to 8 MiB. The imported font stays on your phone.
 
 Tap a sample to return to your text. Choose **Add to label** or **Apply changes** to keep it. For small labels, check the print preview to see how fine strokes and numbers fit.
 
@@ -59,7 +79,7 @@ On a connected M220 in Gap mode, open **Printer → Recover first label**. Wait 
 
 After you install an update, Spool shows the changes the next time you open the app. Tap **Got it** to dismiss the notes. You can reopen them under **Printer → What’s New** at any time, even offline. On a fresh install, the notes are available there without a pop-up.
 
-<p align="center"><img src="screenshots/whats-new.png" alt="Spool 1.8.2 release notes in the app" width="38%"></p>
+<p align="center"><img src="screenshots/whats-new.png" alt="Spool 1.9.1 release notes in the app" width="38%"></p>
 
 ### Check for updates
 
@@ -75,4 +95,4 @@ Update requests go to GitHub and its release download servers, which receive nor
 
 ## Credits
 
-The stock previews use portions of [Phomemo’s label imagery](https://phomemo.com/products/square-colorful-50-x-50mm-sticker-label-for-m110-m120-m200-m220-m221). Product names and marks belong to their owners. Spool uses Moi, Moi Icons, ZXing and typefaces from [Google Fonts](https://github.com/google/fonts). The APK includes third-party notices and font licenses.
+The stock previews use portions of [Phomemo’s label imagery](https://phomemo.com/products/square-colorful-50-x-50mm-sticker-label-for-m110-m120-m200-m220-m221). Product names and marks belong to their owners. Spool uses Moi, Moi Icons, ZXing and typefaces from [Google Fonts](https://github.com/google/fonts), [Saber Rastikerdar](https://github.com/rastikerdar) and the [IranNastaliq project](https://github.com/farsi-fonts/fonts-irannastaliq). The APK includes third-party notices and font licenses.
