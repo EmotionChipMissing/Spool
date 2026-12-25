@@ -2,7 +2,7 @@
 
 # Spool
 
-Design labels on Android and print them over Bluetooth with a Phomemo M220.
+Design labels on Android and print over Bluetooth with Phomemo printers or a Meva TP-P300.
 
 **[Download the signed APK](https://github.com/EmotionChipMissing/Spool/releases/latest/download/SpoolMoi.apk)** · [User guide](GUIDE.md) · [Release notes](https://github.com/EmotionChipMissing/Spool/releases/latest)
 
@@ -30,8 +30,11 @@ Start with a blank roll or choose from 115 editable templates. Move and resize t
 | M220 | 20–75 mm | Up to 72 mm | Tested with an M220 (Q198) |
 | M110 | 20–50 mm | Up to 48 mm | Experimental |
 | M120 | 20–50 mm | Up to 48 mm | Experimental |
+| [Meva TP-P300](GUIDE.md#meva-tp-p300) | 80 mm continuous | 72 mm | Experimental, awaiting a hardware test |
 
-Use gap labels and a printer that supports Bluetooth Classic SPP. BLE-only models are unsupported. Spool is an independent app. Phomemo does not sponsor or endorse it.
+Use gap labels with the Phomemo profiles. Choose **Printer → Meva TP-P300** for the portable Meva printer. Spool sets the print width automatically. All printers need Bluetooth Classic SPP. BLE-only models are unsupported.
+
+Spool is an independent app. Neither Phomemo nor Meva sponsors or endorses it.
 
 ## Install and update
 

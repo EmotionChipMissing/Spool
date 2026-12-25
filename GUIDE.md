@@ -18,10 +18,29 @@ Tap **Printer → Language · فارسی**. Spool remembers your preference. To 
 
 ## Connect your printer
 
-1. Load a roll of gap labels, set the printer to Gap mode and turn on Bluetooth on your phone. Disconnect any other app using the printer.
-2. Open **Printer**, select your model and tap **Find printer**. Grant Nearby devices access when Android asks. Older Android versions may ask for location permission for Bluetooth discovery.
+Turn on Bluetooth and disconnect other printing apps. To change brands or profiles, first disconnect the current printer in Spool.
+
+### Phomemo
+
+1. Load gap labels and set the printer to Gap mode.
+2. Open **Printer → Phomemo**, select your model and tap **Find printer**. Grant Nearby devices access when Android asks. Older Android versions may ask for location permission for Bluetooth discovery.
 3. Choose your printer. An M220 may appear as Q198. Confirm that the model and roll match your printer.
 4. Under **Loaded paper**, choose the shape, size and stock. Spool checks the size against your printer profile. Check the physical roll specifications as well.
+
+### Meva TP-P300
+
+This experimental profile uses the [Meva TP-P300 specifications](https://maad.center/product/چاپگر-فیش-میوا-meva-مدل-tp-p300/) and the quick guide in the manufacturer’s [TP-P300 download](https://maad.center/services/#Driver). The app has been tested with simulated print jobs. A physical printer test is still needed.
+
+1. Load a continuous 80 mm thermal roll with an outside diameter up to 40 mm. Use ESC/POS mode.
+2. Pair **MEVA TP-P300** in Android’s Bluetooth settings. In Spool, tap **Printer → Meva TP-P300 → Find printer**. Grant Bluetooth access when asked.
+3. Choose your device and confirm the model. Spool recognizes the TP-P300 name and sets the printable width to 72 mm at 203 dpi. For a renamed printer, select the preset manually before pairing and check the device name.
+4. Choose **Design area** and print a short sample. Use the printer’s Feed button if needed, then tear the paper by hand. Check the sample before sending a batch.
+
+This profile uses Bluetooth Classic SPP and ESC/POS raster printing (GS v 0). Spool centers smaller designs on the continuous roll. Round designs are circular artwork. Gap alignment, cutting and printer configuration are unavailable in this profile.
+
+<p dir="rtl" lang="fa">در اندروید با MEVA TP-P300 جفت شوید. در بخش <b>چاپگر ← میوا TP-P300</b> روی «جستجوی چاپگر» بزنید و دستگاه را انتخاب کنید. عرض چاپ به‌صورت خودکار تنظیم می‌شود. از رول پیوستهٔ ۸۰ میلی‌متری استفاده کنید و پیش از چاپ گروهی یک نمونه چاپ کنید.</p>
+
+<p align="center"><img src="screenshots/meva.png" alt="Meva TP-P300 preset and roll size in English" width="36%"> <img src="screenshots/persian-meva.png" alt="Meva TP-P300 preset in Persian" width="38%"></p>
 
 ### Read the dimensions
 
@@ -79,7 +98,7 @@ On a connected M220 in Gap mode, open **Printer → Recover first label**. Wait 
 
 After you install an update, Spool shows the changes the next time you open the app. Tap **Got it** to dismiss the notes. You can reopen them under **Printer → What’s New** at any time, even offline. On a fresh install, the notes are available there without a pop-up.
 
-<p align="center"><img src="screenshots/whats-new.png" alt="Spool 1.9.1 release notes in the app" width="38%"></p>
+<p align="center"><img src="screenshots/whats-new.png" alt="Spool 1.10.0 release notes in the app" width="38%"></p>
 
 ### Check for updates
 
