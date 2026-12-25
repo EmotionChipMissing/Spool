@@ -1,0 +1,38 @@
+<div align="center">
+
+# Spool
+
+Design labels on Android and print them over Bluetooth with a Phomemo M220.
+
+**[Download the signed APK](https://github.com/EmotionChipMissing/Spool/releases/latest/download/SpoolMoi.apk)** · [User guide](GUIDE.md) · [Release notes](https://github.com/EmotionChipMissing/Spool/releases/latest)
+
+Android 8.0 or newer · ARM64 · Bluetooth Classic
+
+<img src="screenshots/gallery.png" alt="Gothic template gallery" width="30%"> <img src="screenshots/label.png" alt="Editable lavender label on rainbow stock" width="30%"> <img src="screenshots/resistor.png" alt="Resistor drawer label with a circuit symbol and bin code" width="30%">
+
+</div>
+
+## Make a label
+
+Start with a blank roll or choose from 115 editable templates. Move and resize text, images, QR codes, Code 128 barcodes, shapes and artwork. Save the finished label or keep a reusable template on your phone.
+
+- **Parts drawers** · 50 electronics templates, 120 schematic symbols and numbered batches of up to 100 labels.
+- **Everyday labels** · 50 designs for storage, the kitchen, the workshop and small businesses.
+- **Gothic collection** · 15 bookplates, bottle labels, seals and other designs with blackletter type and reusable ornaments.
+- **Print preview** · Check the paper shape, dimensions and artwork. Export a monochrome PNG or print directly. The stock color stays out of the print data.
+
+## Printer support
+
+| Model | Roll width | Print width | Status |
+| --- | --- | --- | --- |
+| M220 | 20–75 mm | Up to 72 mm | Tested with an M220 (Q198) |
+| M110 | 20–50 mm | Up to 48 mm | Experimental |
+| M120 | 20–50 mm | Up to 48 mm | Experimental |
+
+Use gap labels and a printer that supports Bluetooth Classic SPP. BLE-only models are unsupported. Spool is an independent app. Phomemo does not sponsor or endorse it.
+
+## Install and update
+
+Open **SpoolMoi.apk** on your phone. Android may ask you to allow installs from your browser or file manager. Install future versions over the existing app to preserve your library. The source archives GitHub creates automatically contain this guide and screenshots.
+
+Spool can check GitHub for updates and download them on unmetered connections. Choose **Install update** when you’re ready. Manage checks under **Printer → App updates**. [How updates and privacy work](GUIDE.md#updates-and-privacy)

@@ -1,0 +1,54 @@
+# Spool user guide
+
+[Download the latest signed APK](https://github.com/EmotionChipMissing/Spool/releases/latest/download/SpoolMoi.apk) · [Supported printers](README.md#printer-support)
+
+## Connect your printer
+
+1. Load a roll of gap labels, set the printer to Gap mode and turn on Bluetooth on your phone. Disconnect any other app using the printer.
+2. Open **Printer**, select your model and tap **Find printer**. Grant Nearby devices access when Android asks. Older Android versions may ask for location permission for Bluetooth discovery.
+3. Choose your printer. An M220 may appear as Q198. Confirm that the model and roll match your printer.
+4. Under **Loaded paper**, choose the shape, size and stock. Spool checks the width against the printer profile. The label height range in Spool is 10–150 mm. Check the physical roll specifications as well.
+
+## Design and save
+
+Choose **Create** for a blank label or open a design under **Templates**. Tap the paper and size above the canvas to change the design dimensions. Choose **Text** for Sans, Serif, Mono or Gothic lettering. Use **Symbols** to search the schematic library or **Symbols → Art** for decorative artwork.
+
+Tap a layer to select it. Drag to move it, pull the corner to resize it and double-tap text to edit. Use **Layers** for overlapping items. **Adjust** can move a layer by one print dot, or 0.125 mm.
+
+Choose **Save** and select a label or template. Opening a saved template creates a copy. Use the three dots under **Saved** to manage the original. Designs are stored locally. Uninstalling or clearing app storage can remove them.
+
+<p align="center"><img src="screenshots/artwork.png" alt="Replace artwork on a label" width="31%"> <img src="screenshots/preview.png" alt="Preview the second label in an electronics batch" width="31%"></p>
+
+## Preview and print
+
+Tap **Print** to preview. Check that the selected roll matches the paper in the printer. A smaller design stays centered at its physical size unless you choose **Enlarge to fit**. Adjust darkness, photo dithering or rotation and review any small-text warnings. The download icon exports the visible design as a PNG. Paper colors are approximate previews.
+
+Start with one copy. **Sent** confirms that the job was transmitted. If a label doesn’t emerge, check the printer display and paper before trying again. Cancel stops the remaining labels after the current transmission.
+
+## Batch print resistor drawers
+
+1. Choose **Templates → Electronics → Resistor** and adjust the fixed details such as tolerance and wattage.
+2. Choose **Print → Batch print**. Select the resistance field.
+3. Enter one value per line, including units, or paste a list such as `1 kΩ, 2.2 kΩ, 4.7 kΩ, 10 kΩ`.
+4. Leave **Number bins from A01** enabled for A01, A02 and so on. Edit the initial bin code on the label before starting if you want a different starting point.
+5. Check each label with the preview arrows. **Print all** sends the entire list in order, even when previewing another entry. A batch is temporary. Editing the design clears the list.
+
+## Recover a blank first label
+
+On a connected M220 in Gap mode, open **Printer → Recover first label**. Wait for the app to confirm Continuous mode before opening the lid. Reposition the blank label by hand, close the lid and restore Gap mode in Spool. Measure any paper already past the print head and adjust **Already fed**. This feature does not reverse the motor. Restore Gap before printing, reconnecting to the same printer if necessary.
+
+## Updates and privacy
+
+Editing, saving and printing work offline. With **Automatic updates** enabled, opening or resuming Spool checks the latest stable release on GitHub about once a day. An unmetered connection allows automatic download. On a metered connection choose **Download and install** to use data. Choose **Later** to defer installation. To check manually or turn automatic checks off, scroll to **Printer → App updates**.
+
+Spool checks the release digest, package name, version and signing certificate. Tap **Install update** to proceed. If Android asks, allow installs from Spool, return to the app and confirm any system prompt. Reopen Spool after the update. If installation is blocked you can download the signed APK above and install it over the existing app.
+
+Update requests go to GitHub and its release download servers, which receive normal network information such as your IP address. Spool does not upload your designs, photos, batch lists, printer identifiers or Bluetooth addresses for updates. No GitHub login is needed.
+
+**Package**  `studio.spool.moi`
+
+**Signing certificate SHA-256**  `a341b7a322daa306998825361ac8b672f0141a2070cb72a8418941b300cfbf7c`
+
+## Credits
+
+The stock previews use portions of [Phomemo’s label imagery](https://phomemo.com/products/square-colorful-50-x-50mm-sticker-label-for-m110-m120-m200-m220-m221). Product names and marks belong to their owners. Spool uses Moi, Moi Icons, ZXing, DM Sans, DM Serif Display, DM Mono and Pirata One. The APK includes third-party notices and font licenses.
