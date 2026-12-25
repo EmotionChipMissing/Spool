@@ -11,13 +11,23 @@
 
 ## Design and save
 
-Choose **Create** for a blank label or open a design under **Templates**. Tap the paper and size above the canvas to change the design dimensions. Choose **Text** for Sans, Serif, Mono or Gothic lettering. Use **Symbols** to search the schematic library or **Symbols → Art** for decorative artwork.
+Choose **Create** for a blank label or open a design under **Templates**. Tap the paper and size above the canvas to change the design dimensions. Choose **Text → Font** to [preview fonts](#choose-a-font). Use **Symbols** to search the schematic library or **Symbols → Art** for decorative artwork.
 
 Tap a layer to select it. Drag to move it, pull the corner to resize it and double-tap text to edit. Use **Layers** for overlapping items. **Adjust** can move a layer by one print dot, or 0.125 mm.
 
 Choose **Save** and select a label or template. Opening a saved template creates a copy. Use the three dots under **Saved** to manage the original. Designs are stored locally. Uninstalling or clearing app storage can remove them.
 
 <p align="center"><img src="screenshots/artwork.png" alt="Replace artwork on a label" width="31%"> <img src="screenshots/preview.png" alt="Preview the second label in an electronics batch" width="31%"></p>
+
+## Choose a font
+
+Type a few words, then tap **Font**. To change an existing text layer, select it and tap **Edit → Font**. Each row previews your words in that typeface. If the text box is empty, the picker shows “Black Rose 07”.
+
+Browse [all 34 print samples](screenshots/font-guide.png) or choose a style in the picker. Swipe the filter row for Goofy, Cute, Professional, Serious, Script, Technical, Gothic and Vintage. You can also search by name or try a keyword like `mono`, `pixel` or `comic`.
+
+Tap a sample to return to your text. Choose **Add to label** or **Apply changes** to keep it. For small labels, check the print preview to see how fine strokes and numbers fit.
+
+<p align="center"><img src="screenshots/fonts.png" alt="All fonts with the same sample lettering" width="38%"> <img src="screenshots/goofy.png" alt="Goofy fonts previewing Hot Sauce 07 in dark mode" width="38%"></p>
 
 ## Preview and print
 
@@ -51,4 +61,4 @@ Update requests go to GitHub and its release download servers, which receive nor
 
 ## Credits
 
-The stock previews use portions of [Phomemo’s label imagery](https://phomemo.com/products/square-colorful-50-x-50mm-sticker-label-for-m110-m120-m200-m220-m221). Product names and marks belong to their owners. Spool uses Moi, Moi Icons, ZXing, DM Sans, DM Serif Display, DM Mono and Pirata One. The APK includes third-party notices and font licenses.
+The stock previews use portions of [Phomemo’s label imagery](https://phomemo.com/products/square-colorful-50-x-50mm-sticker-label-for-m110-m120-m200-m220-m221). Product names and marks belong to their owners. Spool uses Moi, Moi Icons, ZXing and typefaces from [Google Fonts](https://github.com/google/fonts). The APK includes third-party notices and font licenses.
