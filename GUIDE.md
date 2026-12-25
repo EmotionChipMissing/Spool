@@ -2,6 +2,12 @@
 
 [Download the latest signed APK](https://github.com/EmotionChipMissing/Spool/releases/latest/download/SpoolMoi.apk) · [Supported printers](README.md#printer-support)
 
+## Switch themes
+
+On **Home**, tap the moon beside the printer button to turn on dark mode. Tap the sun to return to light mode. You can also switch themes in **Templates** and **Saved**. Spool remembers your choice when you close the app.
+
+<p align="center"><img src="screenshots/home.png" alt="Light mode with a moon beside the printer on Home" width="38%"> <img src="screenshots/home-dark.png" alt="Dark mode with a sun beside the printer on Home" width="37%"></p>
+
 ## Connect your printer
 
 1. Load a roll of gap labels, set the printer to Gap mode and turn on Bluetooth on your phone. Disconnect any other app using the printer.
@@ -53,7 +59,7 @@ On a connected M220 in Gap mode, open **Printer → Recover first label**. Wait 
 
 After you install an update, Spool shows the changes the next time you open the app. Tap **Got it** to dismiss the notes. You can reopen them under **Printer → What’s New** at any time, even offline. On a fresh install, the notes are available there without a pop-up.
 
-<p align="center"><img src="screenshots/whats-new.png" alt="Spool 1.8.1 release notes in the app" width="38%"></p>
+<p align="center"><img src="screenshots/whats-new.png" alt="Spool 1.8.2 release notes in the app" width="38%"></p>
 
 ### Check for updates
 
