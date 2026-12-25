@@ -49,6 +49,14 @@ On a connected M220 in Gap mode, open **Printer → Recover first label**. Wait 
 
 ## Updates and privacy
 
+### What’s New
+
+After you install an update, Spool shows the changes the next time you open the app. Tap **Got it** to dismiss the notes. You can reopen them under **Printer → What’s New** at any time, even offline. On a fresh install, the notes are available there without a pop-up.
+
+<p align="center"><img src="screenshots/whats-new.png" alt="Spool 1.8.1 release notes in the app" width="38%"></p>
+
+### Check for updates
+
 Editing, saving and printing work offline. With **Automatic updates** enabled, opening or resuming Spool checks the latest stable release on GitHub about once a day. An unmetered connection allows automatic download. On a metered connection choose **Download and install** to use data. Choose **Later** to defer installation. To check manually or turn automatic checks off, scroll to **Printer → App updates**.
 
 Spool checks the release digest, package name, version and signing certificate. Tap **Install update** to proceed. If Android asks, allow installs from Spool, return to the app and confirm any system prompt. Reopen Spool after the update. If installation is blocked you can download the signed APK above and install it over the existing app.

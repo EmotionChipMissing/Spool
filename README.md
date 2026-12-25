@@ -36,4 +36,4 @@ Use gap labels and a printer that supports Bluetooth Classic SPP. BLE-only model
 
 Open **SpoolMoi.apk** on your phone. Android may ask you to allow installs from your browser or file manager. Install future versions over the existing app to preserve your library. The source archives GitHub creates automatically contain this guide and screenshots.
 
-Spool can check GitHub for updates and download them on unmetered connections. Choose **Install update** when you’re ready. Manage checks under **Printer → App updates**. [How updates and privacy work](GUIDE.md#updates-and-privacy)
+Spool can check GitHub for updates and download them on unmetered connections. Choose **Install update** when you’re ready. Manage checks under **Printer → App updates**. Read the changes after installation or revisit them in **Printer → What’s New**. [How updates and privacy work](GUIDE.md#updates-and-privacy)
