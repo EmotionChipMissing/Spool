@@ -1,0 +1,45 @@
+(import
+  moi
+  moi/files
+  moi/view
+  moi/canvas
+  moi/clipboard
+  moi/json
+  spool-device
+  (open app/model)
+  (open app/screen))
+(def store #f)
+(defn restore []
+  (guard (e [else (set! store #f) (Studio-update initial {.notice "Storage unavailable. Library left untouched."})])
+    (set! store (files/open-root "Spool"))
+    (let-values [[state origin] (files/read-snapshot store "designs.json" decode)]
+      (or state initial))))
+(defn persist [s t]
+  (if (or (not (eq? s.fa t.fa)) (not (eq? s.library t.library)) (not (eq? s.night t.night)) (not (equal? s.stock t.stock)) (not (equal? s.profile t.profile)))
+    (guard (e [else (Studio-update s {.notice "Could not save. Check free space."})])
+      (files/write-snapshot! store "designs.json" (encode t) decode) t)
+    t))
+(defevent dispatch [s event]
+  (on :start []
+    => (begin
+        ;; Reserve the single shared roll texture for this app session.
+        ;; Automatic caching is the fallback on a renderer without a reservation.
+        (canvas/retain-image! "roll.png")
+         (moi/with-effects (restore) (moi/after :enter .04))))
+  (on :timer [:enter _]
+    => (Studio-update s {.loaded #t}))
+  (on :timer [:clear _]
+    => (update s '(clear)))
+  (on :paste-series []
+    when (eq? s.panel :series)
+    => (let* [text (guard (e [else #f]) (clipboard/read-text))
+           t (update s (list :series-text text))]
+         (if (equal? t.notice "") t (moi/with-effects t (moi/after :clear 5)))))
+  (else => (let [t (persist s (update s event))]
+      (moi/effects t
+        [(and (not (equal? t.notice "")) (not (equal? t.notice s.notice))) (moi/after :clear 5)]
+        [(or (not (eq? s.fa t.fa)) (not (eq? s.library t.library)) (and (not s.confirmed) t.confirmed)) (moi/haptic-effect)]))))
+(defview root [s viewport safe]
+  (view/system-bars! (not s.night) (not s.night))
+  (view/native-service :hardware spool-device/service-name (json/stringify s.request) (screen s viewport safe)))
+(view/run-viewport initial dispatch root)

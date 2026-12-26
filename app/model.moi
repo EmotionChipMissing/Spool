@@ -1,0 +1,772 @@
+(library (app model)
+  (export
+    Studio-fa tr persian? fa-face? ui-name
+    Studio-iran-sans iran-id offer-iran? Studio-font-query Studio-font-style
+    font-styles visible-fonts face-at Studio-series Studio-series-page
+    Studio-field Studio-numbering batch? job-count queue-data
+    symbols symbol-groups visible-symbols starter-index Studio-symbol-search
+    Studio-symbol-group Studio-symbol-page Studio-replacing profiles Studio-profile
+    phomemo-profiles pairing-profile meva? max-width head-width
+    size-error size-limits finishes finish-name finish-of
+    with-finish valid-size? likely? initial update
+    Studio-update Studio-page Studio-batch Studio-origin Studio-panel
+    Studio-stock Studio-draft Studio-doc Studio-pick Studio-past
+    Studio-future Studio-dirty Studio-zoom Studio-library Studio-night
+    Studio-query Studio-category Studio-input Studio-working Studio-target
+    Studio-saved-template Studio-copies Studio-cutoff Studio-dither Studio-flip
+    Studio-enlarge Studio-fed Studio-amount Studio-address Studio-previous
+    Studio-printer-name Studio-last-name Studio-reply Studio-show-all Studio-pending
+    Studio-confirmed Studio-devices Studio-scanning Studio-op Studio-sent
+    Studio-progress Studio-unread Studio-release Studio-request Studio-notice
+    Studio-validation Studio-legibility Studio-loaded Studio-connected-from v
+    change mk size-title dimension-lines size-number
+    layers current design-stock scale-design proof-config
+    display-config visible size-options category-list layer-title
+    editable? label-types starters encode decode
+    limit)
+  (import
+    moi/json
+    (open app/persian)
+    (open app/series)
+    (open app/parts)
+    (open app/typefaces)
+    (open app/templates))
+
+  (def v vector-ref)
+  (defn change [vec & entries]
+    (let [out (vector-copy vec)]
+      (let loop [kv entries]
+        (unless (null? kv)
+          (vector-set! out (car kv) (cadr kv))
+          (loop (cddr kv))))
+      out))
+  (defn limit [n a b] (max a (min b n)))
+  (defn dot [n] (exact (round n)))
+  (defn uid [] (let [t (current-time)] (format "~a-~a" (time-second t) (time-nanosecond t))))
+  ;; The optional fourth stock and tenth document fields identify the paper.
+  ;; Older designs and starter templates default to white.
+  (def phomemo-profiles '("M220" "M110" "M120"))
+  (def profiles (append phomemo-profiles '("TP-P300")))
+  (defn meva? [profile] (equal? profile "TP-P300"))
+  (defn max-width [profile]
+    (cond
+      (when (equal? profile "M220") => 75)
+      (when (meva? profile) => 80)
+      (else => 50)))
+  (defn head-width [profile] (if (or (equal? profile "M220") (meva? profile)) 72 48))
+  (def finishes '#("White" "Rainbow stars" "Blue stars" "Transparent" "Pink clouds" "Mint clouds" "Yellow" "Khaki"))
+  (defn finish-of [stock] (if (> (vector-length stock) 3) (v stock 3) 0))
+  (defn finish-name [stock] (v finishes (finish-of stock)))
+  (defn with-finish [stock i]
+    (if (zero? i) (vector (v stock 0) (v stock 1) (v stock 2))
+      (vector (v stock 0) (v stock 1) (v stock 2) i)))
+  (defn finish-doc [d i]
+    (if (> (vector-length d) 9) (change d 9 i)
+      (list->vector (append (vector->list d) (list i)))))
+  (defn mk [stock] (vector "Untitled" (v stock 0) (v stock 1) (v stock 2) '#() "" 0 "" #f (finish-of stock)))
+  (defn design-stock [d]
+    (with-finish (vector (v d 1) (v d 2) (v d 3)) (if (> (vector-length d) 9) (v d 9) 0)))
+  (defn size-limits [profile circle]
+    (if circle (format "~a   ·   Ø 20–~a mm" (if (meva? profile) "Meva" profile) (max-width profile))
+      (format "Height 10–150 mm   ·   Length 20–~a mm" (max-width profile))))
+  (defn size-error [profile stock]
+    (let [w (v stock 0) h (v stock 1) circle (v stock 2) cap (max-width profile)]
+      (cond
+        (when (not (member profile profiles)) => "Choose a supported printer first.")
+        (when (not (<= 20 w cap)) =>
+          (format "~a must be 20–~a mm for ~a." (if circle "Diameter" "Length") cap (if (meva? profile) "Meva" profile)))
+        (when (and circle (not (= w h))) => "A round label needs equal sides.")
+        (when (not (<= 10 h 150)) => "Height must be 10–150 mm in Spool.")
+        (else => #f))))
+  (defn valid-size? [stock] (exists (fn [id] (not (size-error id stock))) profiles))
+  (defn size-options [circle]
+    (if circle '(#(20 20 #t) #(25 25 #t) #(30 30 #t) #(40 40 #t) #(50 50 #t) #(60 60 #t))
+      '(#(50 50 #f) #(40 40 #f) #(40 30 #f) #(50 30 #f) #(50 20 #f) #(60 40 #f) #(70 50 #f) #(30 20 #f))))
+  (def label-types '("text" "picture" "qr" "barcode" "art" "shape"))
+  (defn editable? [item] (and item (member (v item 0) '("text" "barcode" "qr" "symbol" "art"))))
+  (defn layer-title [a]
+    (case (string->symbol (v a 0))
+      [(picture) (if (equal? (v a 1) "nidec") "Original artwork" "Image")]
+      [(qr) "QR code"] [(barcode) "Barcode"]
+      [else (list->string (map (fn [c] (if (char-whitespace? c) #\space c)) (string->list (v a 1))))]))
+  (defn layers [d] (vector->list (v d 4)))
+  ;; [kind value x y w h font bold inverted alignment caption turns source-crop optional-tracking]
+  (defn fit [d a]
+    (let* [w (* 8 (v d 1)) h (* 8 (v d 2))
+        bw (limit (dot (v a 4)) 2 w) bh (limit (dot (v a 5)) 2 h)]
+      (change a 2 (limit (dot (v a 2)) 0 (- w bw)) 3 (limit (dot (v a 3)) 0 (- h bh)) 4 bw 5 bh)))
+  (defn scale-design [d stock enlarge]
+    (let* [w (v stock 0) h (v stock 1) circle (v stock 2)
+        ow (v d 1) oh (v d 2)
+        ratio (if (and circle (not (v d 3))) (/ w (sqrt (+ (* ow ow) (* oh oh)))) (min (/ w ow) (/ h oh)))
+        k (if enlarge ratio (min 1 ratio))
+        tx (* 4 (- w (* ow k))) ty (* 4 (- h (* oh k)))
+        out (finish-doc (change d 1 w 2 h 3 circle) (finish-of stock))]
+      (change out 4 (vector-map (fn [a] (fit out (change a
+                2 (+ tx (* k (v a 2))) 3 (+ ty (* k (v a 3))) 4 (* k (v a 4)) 5 (* k (v a 5))))) (v d 4)))))
+
+  (defstruct Studio {
+    .page :home
+    .profile "M220"
+    .batch 0
+    .origin :home
+    .panel #f
+    .stock '#(50 50 #f)
+    .draft '#(50 50 #f)
+    .doc (mk '#(50 50 #f))
+    .pick -1
+    .past '()
+    .future '()
+    .dirty #f
+    .zoom #f
+    .library '()
+    .night #f
+    .fa #f
+    .iran-sans #f
+    .font-query ""
+    .font-style "All"
+    .symbol-search ""
+    .symbol-group "All"
+    .symbol-page 0
+    .replacing #f
+    .query ""
+    .category "All"
+    .input ""
+    .working #f
+    .target #f
+    .saved-template #f
+    .copies 1
+    .field 0
+    .numbering #t
+    .series '#()
+    .series-page 0
+    .cutoff 160
+    .dither #f
+    .flip #f
+    .enlarge #f
+    .fed 0
+    .amount 10
+    .address ""
+    .previous ""
+    .printer-name ""
+    .last-name ""
+    .reply ""
+    .show-all #f
+    .pending ""
+    .confirmed #f
+    .devices '()
+    .scanning #f
+    .op ""
+    .sent #f
+    .progress 0
+    ;; Update state, installed version, target, size, progress, automatic checks, prompt.
+    .unread #f
+    .release '#("idle" "" "" "" 0 #t #f)
+    .request '#("" "" #f)
+    .notice ""
+    .validation ""
+    .legibility ""
+    .loaded #f
+    .connected-from #f
+  })
+  (defn tr [s key] (if s.fa (persian key) key))
+  ;; Physical stock stays [across the roll, along the feed, round?, finish].
+  ;; Only the UI reads height first. Keep labels and printer data untouched.
+  (defn size-number [s n]
+    (let [str (number->string n)]
+      (if s.fa
+        (list->string (map (fn [c]
+              (if (char<=? #\0 c #\9) (integer->char (+ #x6f0 (- (char->integer c) 48))) c))
+            (string->list str)))
+        str)))
+  (defn size-title [s stock]
+    (if (v stock 2) (format (tr s "Diameter ~a mm") (size-number s (v stock 0)))
+      (format (tr s "Height ~a × Length ~a mm") (size-number s (v stock 1)) (size-number s (v stock 0)))))
+  (defn dimension-lines [s stock]
+    (if (v stock 2)
+      (list (tr s "Diameter") (format (tr s "~a mm") (size-number s (v stock 0))))
+      (list (format (tr s "Height ~a mm") (size-number s (v stock 1)))
+        (format (tr s "Length ~a mm") (size-number s (v stock 0))))))
+  (defn fa-face? [face] (equal? (v face 2) "Farsi"))
+  (defn ui-name [s d] (if (or (equal? (v d 5) "Mine") (not (equal? (v d 7) ""))) (v d 0) (tr s (v d 0))))
+  (def initial (Studio-new {}))
+  (defn current [s] (and (>= s.pick 0) (< s.pick (vector-length (v s.doc 4))) (v (v s.doc 4) s.pick)))
+  (defn display-config [s d mode index]
+    (vector mode d index s.night s.cutoff s.dither s.flip (if (equal? mode "proof") s.fed 0) (and (equal? mode "edit") s.zoom) s.profile))
+  ;; Fit within the printer dots first, then position on the physical backing.
+  (defn base-proof [s]
+    (let* [area (change s.stock 1 (- (v s.stock 1) s.fed))
+        w (min (v area 0) (head-width s.profile)) h (if (v area 2) w (v area 1))
+        d (scale-design s.doc (change area 0 w 1 h) s.enlarge)
+        ;; A narrow rectangle is a design area on a fixed-width continuous roll.
+        ;; Keep round masks square. The encoder centers them on the head.
+        backing (if (and (meva? s.profile) (not (v area 2))) (max-width s.profile) (v area 0))
+        dx (* 4 (- backing w)) dy (* 4 (- (v area 1) h))
+        page (if (zero? dx) d
+          (change d 1 backing 2 (v area 1)
+            4 (vector-map (fn [a] (change a 2 (+ dx (v a 2)) 3 (+ dy (v a 3)))) (v d 4))))]
+      (display-config s page "proof" -1)))
+  (defn batch? [s] (positive? (vector-length s.series)))
+  (defn job-count [s] (if (batch? s) (vector-length (v (v s.series 0) 1)) s.copies))
+  (defn proof-config [s]
+    (let [base (base-proof s)]
+      (if (batch? s) (change base 1 (row-design (v base 1) s.series s.series-page)) base)))
+  (defn queue-data [s]
+    (if (batch? s) (vector (base-proof s) (job-count s) s.series)
+      (vector (base-proof s) s.copies)))
+  (defn queue-error [s]
+    (cond
+      (when (and (meva? s.profile) (> s.fed 0)) => "Check the Meva paper size.")
+      (when (and (batch? s) (> s.fed 0)) => "Use a full label for batch printing.")
+      (when (> (string-length (json/stringify (queue-data s))) 8120) => "Shorten this batch or simplify the design.")
+      (else => #f)))
+  (defn series-start [s]
+    (let* [active (batch? s) col (and active (v s.series 0))
+        field (if active (v col 0) (default-field s.doc s.pick))]
+      (cond
+        (when (not field) => (tell s "Add text or a code to your label first."))
+        (when (> s.fed 0) => (tell s "Set Already fed to zero for a full label."))
+        (else => (Studio-update s {.panel :series .field field .notice ""
+              .numbering (if active (> (vector-length s.series) 1)
+                (or (equal? (v s.doc 5) "Electronics") (equal? (v s.doc 5) "RF & Comms")))
+              .input (if active (apply string-append
+                  (map (fn [value i] (if (= i 0) value (string-append "\n" value)))
+                    (vector->list (v col 1)) (iota (vector-length (v col 1))))) "")})))))
+  (defn apply-series [s]
+    (let* [rows (parse-values s.input) issue (values-problem (v (v s.doc 4) s.field) rows)]
+      (if issue (tell s issue)
+        (let* [next (Studio-update s {.series (make-columns s.doc s.field rows s.numbering)
+                .series-page 0 .panel #f .copies 1 .validation "" .notice ""})
+            err (queue-error next)]
+          (if err (tell s err) next)))))
+  (defn encode [s] (json/stringify (vector 3 s.night s.stock (list->vector s.library) s.profile s.fa)))
+  ;; Keep designs from the unreleased width-based preview. No device is
+  ;; connected on restore. Meva reconnections require model confirmation.
+  (defn saved-profile [id]
+    (if (member id '("Meva 58/384" "Meva 80/512" "Meva 80/576")) "TP-P300" id))
+  (defn decode [text]
+    (let [value (json/parse text)]
+      (unless (and (or (and (= (vector-length value) 4) (= (v value 0) 1))
+            (and (= (vector-length value) 5) (= (v value 0) 2) (member (saved-profile (v value 4)) profiles))
+            (and (= (vector-length value) 6) (= (v value 0) 3) (member (saved-profile (v value 4)) profiles)
+              (boolean? (v value 5)))) (vector? (v value 3)))
+        (error 'decode "Unknown Spool library version"))
+      (Studio-update initial {.night (v value 1) .stock (v value 2) .library (vector->list (v value 3))
+          .fa (and (= (v value 0) 3) (v value 5))
+          .profile (if (>= (v value 0) 2) (saved-profile (v value 4)) "M220")})))
+  (defn category-list [s]
+    (if (eq? s.page :saved) '("All" "Labels" "Templates") '("All" "Electronics" "RF & Comms" "General" "Gothic" "Mine" "Workshop" "Kitchen" "Home" "Business")))
+  (defn contains-text? [name search]
+    (let* [str (string-foldcase name) q (string-foldcase search) len (string-length q)]
+      (let loop [i 0]
+        (and (<= (+ i len) (string-length str))
+          (or (string=? q (substring str i (+ i len))) (loop (+ i 1)))))))
+  (def starter-ids
+    (let [index (make-eq-hashtable)]
+      (for-each (fn [d i] (hashtable-set! index d i)) starters (iota (length starters)))
+      index))
+  (defn starter-index [d] (hashtable-ref starter-ids d #f))
+  ;; Accept keyboard spellings such as 10kohm, 470uf, DIP8 and opamp.
+  (defn search-key [str]
+    (apply string-append (map (fn [c]
+          (cond
+            (when (or (char-whitespace? c) (char=? c #\-) (= (char->integer c) #x200c)) => "")
+            (when (memv c '(#\ي #\ى)) => "ی")
+            (when (char=? c #\ك) => "ک")
+            (when (memv c '(#\μ #\µ)) => "u")
+            (when (memv c '(#\Ω #\ω)) => "ohm")
+            (else => (string c))))
+        (string->list (if (persian? str) (normalize-digits str) str)))))
+  (def font-styles '("All" "Farsi" "Goofy" "Cute" "Professional" "Serious" "Script" "Technical" "Gothic" "Vintage"))
+  ;; Reserved independently of the bundled catalog so future fonts keep their IDs.
+  (def iran-id 1000)
+  (def iran-face (vector iran-id "IRANSans" "Farsi" #f "Persian فارسی ایران سنس ایران‌سنس" "ایران‌سنس"))
+  (defn face-at [i]
+    (if (eqv? i iran-id) iran-face
+      (v typefaces (if (and (integer? i) (<= 0 i) (< i (vector-length typefaces))) i 0))))
+  (defn offer-iran? [s]
+    (and (not s.iran-sans)
+      (or (equal? s.font-style "Farsi") (persian? s.input)
+        (let [q (search-key s.font-query)]
+          (and (>= (string-length q) 3)
+            (or (contains-text? "iransans" q) (contains-text? "ایرانسنس" q)))))))
+  ;; The first screen gives a sample of each style, then the remaining families.
+  (def font-order
+    (let [lead '(0 13 16 1 2 20 3 31 34 37)]
+      (append lead (filter (fn [id] (not (memv id lead))) (iota (vector-length typefaces))))))
+  (defn visible-fonts [s]
+    (let* [q (search-key s.font-query) current-id (v (face-at (v s.working 6)) 0)
+        available (if s.iran-sans (cons iran-id font-order) font-order)
+        ids (if (memv current-id available) (cons current-id (remv current-id available)) available)
+        only-persian (persian? s.input)]
+      (filter (fn [face]
+          (and (or (not only-persian) (fa-face? face))
+            (or (equal? s.font-style "All") (equal? s.font-style (v face 2)))
+            (or (equal? q "") (contains-text? (search-key (persian (v face 2))) q)
+              (exists (fn [i] (contains-text? (search-key (v face i)) q)) '(1 2 4)))))
+        (map face-at ids))))
+  (defn visible-symbols [s]
+    (let [q (search-key s.symbol-search)]
+      (filter (fn [part]
+          (and (or (equal? s.symbol-group "All") (equal? s.symbol-group (v part 1)))
+            (or (equal? q "")
+              (exists (fn [field] (contains-text? (search-key field) q)) (list (v part 0) (v part 1) (v part 2) (persian (v part 0)) (persian (v part 1)))))))
+        symbols)))
+  ;; Index technical aliases once, outside the per-keystroke gallery filter.
+  (def symbol-terms
+    (let [index (make-hashtable string-hash string=?)]
+      (for-each (fn [part] (hashtable-set! index (v part 0) (search-key (v part 2)))) symbols)
+      index))
+  (defn matches-design? [d q]
+    (or (equal? q "") (and (starter-index d) (persian? q)
+        (or (contains-text? (search-key (persian (v d 0))) q) (contains-text? (search-key (persian (v d 5))) q)))
+      (contains-text? (search-key (v d 0)) q) (contains-text? (search-key (v d 5)) q)
+      (exists (fn [layer] (and (member (v layer 0) '("text" "symbol" "barcode" "art"))
+            (or (contains-text? (search-key (v layer 1)) q)
+              (and (equal? (v layer 0) "symbol") (equal? (v d 5) "RF & Comms")
+                (contains-text? (hashtable-ref symbol-terms (v layer 1) "") q))))) (layers d))))
+  (defn visible [s]
+    (let [q (search-key s.query)]
+      (filter (fn [d] (and
+            (cond
+              (when (equal? s.category "All") => #t)
+              (when (eq? s.page :saved) => (eq? (v d 8) (equal? s.category "Templates")))
+              (when (equal? s.category "General") => (and (starter-index d) (member (v d 5) '("Workshop" "Kitchen" "Home" "Business"))))
+              (else => (equal? s.category (v d 5))))
+            (matches-design? d q)))
+        (if (eq? s.page :saved) s.library (append starters (filter (fn [d] (v d 8)) s.library))))))
+  (defn tell [s str] (Studio-update s {.notice str}))
+  (defn nav [s page]
+    (Studio-update s {.page page .batch 0 .panel #f .query "" .category "All" .notice "" .connected-from #f}))
+  (defn editor [s d]
+    (Studio-update s {.page :editor .origin s.page .panel (and (size-error s.profile (design-stock d)) :resize)
+        .draft (design-stock d) .doc d .series '#() .series-page 0 .dirty #f
+        .pick -1 .past '() .future '() .zoom #f .validation "" .legibility "" .notice ""}))
+  (defn record-change [s d pick]
+    (if (> (string-length (json/stringify d)) 7600)
+      (tell s "This label is full. Shorten text or remove a layer.")
+      (Studio-update s {.doc d .pick pick .series '#() .series-page 0 .past (cons (cons s.doc s.pick)
+            (list-head s.past (min 79 (length s.past)))) .future '() .dirty #t .panel #f .validation ""})))
+  (defn replace-layer [s a]
+    (record-change s (change s.doc 4 (change (v s.doc 4) s.pick (fit s.doc a))) s.pick))
+  (defn add-layer [s a]
+    (let [ls (layers s.doc)]
+      (record-change s (change s.doc 4 (list->vector (append ls (list (fit s.doc a))))) (length ls))))
+  (defn fresh [d kind value ratio]
+    (let* [w (* 8 (v d 1)) h (* 8 (v d 2))
+        wide (member kind '("text" "barcode"))
+        line (equal? value "Line")
+        bw (dot (if wide (* w .84) (if line (* w .75) (min (* w .70) (* h .70 ratio)))))
+        bh (dot (if wide (min (* h .52) (* w .25)) (if line 4 (/ bw ratio))))]
+      (vector kind value (div (- w bw) 2) (div (- h bh) 2) bw bh 0 #f #f 1 (equal? kind "barcode") 0 #f)))
+  (defn request [s op data]
+    (Studio-update s {.request (vector (uid) op data) .notice ""
+        .op (if (member op '("scan" "stop" "cancel")) s.op op)}))
+  (defn choose-symbol [s replace]
+    (Studio-update s {.panel :symbols .symbol-search "" .symbol-page 0 .symbol-group "All" .replacing replace}))
+  (defn insert-kind [s kind]
+    (case (string->symbol kind)
+      [(picture) (request (Studio-update s {.panel #f}) "open" #f)]
+      [(art symbol) (choose-symbol s #f)]
+      [(shape) (Studio-update s {.panel :shape})]
+      [else (Studio-update s {.panel :write .working
+            (let [layer (fresh s.doc kind "" 1)]
+              (if (and s.fa (equal? kind "text")) (change layer 6 34) layer)) .input "" .target #f})]))
+  (defn edit-layer [s]
+    (let [a (current s)]
+      (cond
+        (when (and a (equal? (v a 0) "symbol")) => (choose-symbol s #t))
+        (when (and a (equal? (v a 0) "art")) => (Studio-update s {.panel :art .replacing #t}))
+        (when (editable? a) => (Studio-update s {.panel :write .working a .input (v a 1) .target #t}))
+        (else => (Studio-update s {.panel :adjust})))))
+  (defn blank? [str] (for-all char-whitespace? (string->list str)))
+  (defn commit-text [s]
+    (let* [a s.working str s.input kind (v a 0) barcode (equal? kind "barcode")]
+      (cond
+        (when (blank? str) => (tell s "Enter some content first."))
+        (when (and barcode (or (> (string-length str) 80)
+              (not (for-all (fn [c] (char<=? #\space c #\~)) (string->list str)))))
+          => (tell s "Use up to 80 printable ASCII characters."))
+        (else => (let [item (if (and s.target (equal? a (current s)) (equal? str (v a 1)))
+                a (change a 1 str 12 #f))]
+            (if s.target (replace-layer s item) (add-layer s item)))))))
+  (defn remove-id [s id] (filter (fn [d] (not (equal? (v d 7) id))) s.library))
+  (defn save-label [s]
+    (if (blank? s.input) (tell s "Name your design first.")
+      (let* [same (and (eq? s.saved-template (v s.doc 8)) (not (equal? "" (v s.doc 7))))
+          id (if same (v s.doc 7) (uid))
+          doc (change s.doc 0 s.input 5 "Mine" 7 id 8 s.saved-template)]
+        (Studio-update s {.library (cons doc (remove-id s id)) .doc doc .dirty #f .panel #f
+            .notice (if s.saved-template "Template saved" "Label saved")}))))
+  (defn stock-apply [s]
+    (case s.panel
+      [(create) (editor (Studio-update s {.stock s.draft .fed (if (equal? s.stock s.draft) s.fed 0)}) (mk s.draft))]
+      [(resize) (let [same (equal? (with-finish s.draft 0) (with-finish (design-stock s.doc) 0))]
+          (record-change s (if same (finish-doc s.doc (finish-of s.draft)) (scale-design s.doc s.draft #t)) -1))]
+      [else (Studio-update s {.stock s.draft .panel #f .fed 0 .validation ""})]))
+  (defn back [s]
+    (cond
+      (when (and (eq? s.panel :updates) (equal? (v s.release 0) "installing")) => s)
+      (when (and (not (equal? "" s.op)) (not (eq? s.page :printer))) => s)
+      (when (eq? s.panel :news)
+        => (Studio-update s {.panel #f .unread #f .request
+            (if s.unread (vector (uid) "news-seen" #f) s.request)}))
+      (when (eq? s.panel :font-groups) => (Studio-update s {.panel :fonts}))
+      (when (eq? s.panel :symbol-groups) => (Studio-update s {.panel :symbols}))
+      (when (eq? s.panel :fonts) => (Studio-update s {.panel :write}))
+      (when (eq? s.panel :fields) => (Studio-update s {.panel :series}))
+      (when s.panel => (Studio-update s {.panel #f .notice ""}))
+      (when (eq? s.page :preview) => (Studio-update s {.page :editor .sent #f .validation ""}))
+      (when (and (eq? s.page :printer) s.connected-from) =>
+        (Studio-update s {.page :preview .connected-from #f .validation ""}))
+      (when (eq? s.page :editor) => (if s.dirty (Studio-update s {.panel :discard}) (Studio-update s {.page s.origin})))
+      (else => (nav s :home))))
+  (defn likely? [d]
+    (let [name (v d 0)]
+      (or (exists (fn [key] (contains-text? name key)) '("printer" "label" "phomemo" "m220" "m110" "m120" "meva" "میوا" "tp-p300" "tpp300" "tp p300" "tp_p300"))
+        (and (> (string-length name) 1) (char-ci=? #\Q (string-ref name 0))
+          (char-numeric? (string-ref name 1))))))
+  ;; The same profile is displayed and sent. Selecting a result never
+  ;; changes the saved profile until Android confirms the connection.
+  (defn pairing-profile [s]
+    (let [id (and (eq? s.panel :pair) (vector? s.target) (> (vector-length s.target) 3)
+          (equal? s.pending "") (v s.target 3))]
+      (if (member id profiles) id s.profile)))
+  (defn choose-printer [s name]
+    (let [err (size-error name s.stock)]
+      (Studio-update s {.profile name .fed (if (equal? name s.profile) s.fed 0)
+          .notice (or err "") .validation "" .panel (and err :stock) .draft s.stock})))
+  (defn service [s kind data]
+    (case (string->symbol kind)
+      [(iran-ready)
+        (if (and (equal? s.op "import-iran") (eq? s.panel :fonts))
+          (Studio-update s {.iran-sans #t .working (change s.working 6 iran-id) .panel :write})
+          (Studio-update s {.iran-sans #t}))]
+      [(news) (Studio-update s {.unread #t})]
+      [(release)
+        (let* [info (json/parse data)
+            offer (and (v info 6) (eq? s.page :home) (not s.panel) (not s.dirty)
+              (equal? s.op "") (equal? s.pending "") (not s.scanning))]
+          (Studio-update s {.release info .panel (if offer :updates s.panel)}))]
+      [(device) (let [d (json/parse data)]
+          (Studio-update s {.devices (cons d (filter (fn [old] (not (equal? (v old 1) (v d 1)))) s.devices))}))]
+      [(state) (let* [pair (json/parse data)
+            detected (and (> (vector-length pair) 5) (v pair 5))
+            base (if (and (member detected profiles) (not (equal? detected s.profile))
+                (not (equal? (v pair 0) "")) (equal? (v pair 1) ""))
+              (choose-printer s detected) s)]
+          (Studio-update base {.address (v pair 0) .pending (v pair 1)
+              .previous (if (> (vector-length pair) 2) (v pair 2) "")
+              .printer-name (if (> (vector-length pair) 3) (v pair 3) "Phomemo M220")
+              .last-name (if (> (vector-length pair) 4) (v pair 4) "")
+              .confirmed (and s.confirmed (or (equal? s.op "restore") (and (equal? (v pair 0) (v pair 1)) (not (equal? (v pair 1) "")))))}))]
+      [(reply) (Studio-update s {.reply data})]
+      [(scanned) (Studio-update s {.scanning #f})]
+      [(fault error) (Studio-update s {.notice data .op "" .scanning #f .confirmed #f
+            .sent (if (and (equal? s.op "print") (> s.progress 0)) s.progress s.sent)})]
+      [(progress) (Studio-update s {.progress (string->number data) .fed 0})]
+      [(sent) (Studio-update s {.sent (string->number data) .notice ""})]
+      [(image) (let [info (json/parse data)]
+          (add-layer s (fresh s.doc "picture" (v info 0) (/ (v info 1) (v info 2)))))]
+      [(done)
+        (let [next (Studio-update s {.op ""})]
+          (case (string->symbol data)
+            [(begin) (Studio-update next {.confirmed #t .panel :recover})]
+            [(restore) (Studio-update next {.panel #f .confirmed #f .fed (if (or (not s.confirmed) (v s.stock 2)) 0 (min s.amount (- (v s.stock 1) 10)))
+                  .copies 1 .notice "Gap mode confirmed"})]
+            [(export) (tell next "PNG exported")]
+            [(connect) (if s.panel next (tell next "Connected to printer"))]
+            [else next]))]
+      [else s]))
+  (defn canvas-event [s kind data]
+    (case (string->symbol kind)
+      [(pick) (Studio-update s {.pick (string->number data)})]
+      [(edit) (edit-layer (Studio-update s {.pick (string->number data)}))]
+      [(move) (let* [pos (json/parse data) t (Studio-update s {.pick (v pos 0)})]
+          (replace-layer t (change (current t) 2 (v pos 1) 3 (v pos 2) 4 (v pos 3) 5 (v pos 4))))]
+      [(fault error) (tell s data)]
+      [(validation) (Studio-update s {.validation data})]
+      [(legibility) (Studio-update s {.legibility data})]
+      [else s]))
+
+  (defevent handle-library [s event]
+    (on :batch [index]
+      => (Studio-update s {.batch (max 0 index)}))
+    (on :tab [page]
+      => (nav s page))
+    (on :electronics []
+      => (Studio-update (nav s :templates) {.category "Electronics"}))
+    (on :radio []
+      => (Studio-update (nav s :templates) {.category "RF & Comms"}))
+    (on :gothic []
+      => (Studio-update (nav s :templates) {.category "Gothic"}))
+    (on :back []
+      => (back s))
+    (on :discard []
+      => (Studio-update s {.page s.origin .panel #f .dirty #f}))
+    (on :query [text]
+      => (Studio-update s {.query text .batch 0}))
+    (on :category [category]
+      => (Studio-update s {.category category .batch 0 .panel #f}))
+    (on :language [lang]
+      when (memq lang '(en fa))
+      => (Studio-update s {.fa (eq? lang :fa) .notice ""}))
+    (on :night []
+      => (Studio-update s {.night (not s.night)}))
+    (on :clear []
+      => (tell s ""))
+    (on :panel [panel]
+      => (Studio-update s {.panel panel .notice ""}))
+    (on :stock [panel]
+      => (Studio-update s {.panel panel .draft (if (eq? panel :resize) (design-stock s.doc) s.stock)}))
+    (on :profile [name]
+      when (and (member name profiles) (equal? s.op "") (equal? s.pending "") (equal? s.address "") (not s.scanning))
+      => (choose-printer s name))
+    (on :preset [stock]
+      => (Studio-update s {.draft (with-finish stock (finish-of s.draft)) .notice ""}))
+    (on :finish [i]
+      when (and (integer? i) (<= 0 i) (< i (vector-length finishes)))
+      => (Studio-update s {.draft (with-finish s.draft i)}))
+    (on :dimension [idx delta]
+      => (let* [round (v s.draft 2) val (+ (v s.draft idx) delta)
+             draft (if round (change s.draft 0 val 1 val) (change s.draft idx val))
+             err (size-error s.profile draft)]
+           (if (or (< val 0) (> val 9999)) (tell s (or err "Enter a valid size."))
+             (Studio-update s {.draft draft .notice ""}))))
+    (on :type-dimension [idx raw]
+      => (let [input (normalize-digits raw)]
+           (if (and (<= (string-length input) 5)
+               (for-all (fn [c] (char<=? #\0 c #\9)) (string->list input)))
+             (let [n (or (string->number input) 0)]
+               (Studio-update s {.draft (if (v s.draft 2) (change s.draft 0 n 1 n) (change s.draft idx n)) .notice ""}))
+             (tell s "Enter a whole number in millimetres."))))
+    (on :apply-stock []
+      => (let [err (size-error s.profile s.draft)]
+           (if err (tell s err) (stock-apply (tell s "")))))
+    (on :quick [kind]
+      => (if (size-error s.profile s.stock)
+           (Studio-update s {.panel :create .draft s.stock})
+           (insert-kind (editor s (mk s.stock)) kind)))
+    (on :open [d]
+      => (editor s (cond
+             (when (v d 8) => (change d 7 "" 8 #f))
+             (when (equal? (v d 7) "") => (finish-doc d (finish-of s.stock)))
+             (else => d))))
+    (on :menu [d]
+      => (Studio-update s {.panel :menu .target d}))
+    (on :original []
+      => (editor s s.target))
+    (on :duplicate []
+      => (Studio-update s {.panel #f .library
+             (cons (change s.target 0 (string-append (v s.target 0) (if s.fa " (کپی)" " copy")) 7 (uid)) s.library) .notice "Copy saved"}))
+    (on :remove []
+      => (Studio-update s {.panel #f .library (remove-id s (v s.target 7)) .notice "Deleted"}))
+    (on :save []
+      => (Studio-update s {.panel :save .saved-template (v s.doc 8) .input (ui-name s s.doc)}))
+    (on :as [template]
+      => (Studio-update s {.saved-template template}))
+    (on :save-label []
+      => (save-label s))
+    (on :input [text]
+      => (let* [value (substring text 0 (min (string-length text) (if (eq? s.panel :save) 60 1200)))
+             fallback (and (eq? s.panel :write) (equal? (v s.working 0) "text")
+               (persian? value) (not (fa-face? (face-at (v s.working 6)))))]
+           (Studio-update s {.input value .working (if fallback (change s.working 6 34) s.working)})))
+    (else => s))
+  (defn history-doc [s d] (change d 0 (v s.doc 0) 5 (v s.doc 5) 7 (v s.doc 7) 8 (v s.doc 8)))
+  (defn restore-entry [s entry past future] (let [d (history-doc s (car entry))] (Studio-update s {.doc d .pick (cdr entry) .series '#() .series-page 0 .past past .future future .dirty #t})))
+  (defn travel [s undoing]
+    (let [here (cons s.doc s.pick)]
+      (cond
+        (when (and undoing (pair? s.past)) =>
+          (restore-entry s (car s.past) (cdr s.past) (cons here s.future)))
+        (when (and (not undoing) (pair? s.future)) =>
+          (restore-entry s (car s.future) (cons here s.past) (cdr s.future)))
+        (else => s))))
+  (defevent handle-layer [s event]
+    (on :insert [kind]
+      => (insert-kind s kind))
+    (on :symbol-search [str]
+      => (Studio-update s {.symbol-search str .symbol-group "All" .symbol-page 0}))
+    (on :symbol-group [name]
+      => (Studio-update s {.symbol-group name .symbol-search "" .symbol-page 0 .panel :symbols}))
+    (on :symbol-page [page]
+      => (Studio-update s {.symbol-page (limit page 0 (max 0 (div (- (length (visible-symbols s)) 1) 12)))}))
+    (on :symbol [name]
+      when (and (eq? s.panel :symbols) (exists (fn [part] (equal? (v part 0) name)) symbols))
+      => (if (and s.replacing (current s) (equal? (v (current s) 0) "symbol"))
+           (replace-layer s (change (current s) 1 name))
+           (add-layer s (fresh s.doc "symbol" name 1))))
+    (on :stamp [kind value]
+      when (and (equal? kind "art") (eq? s.panel :art) s.replacing (current s) (equal? (v (current s) 0) "art"))
+      => (replace-layer s (change (current s) 1 value)))
+    (on :stamp [kind value]
+      => (add-layer s (fresh s.doc kind value 1)))
+    (on :fonts []
+      when (and (eq? s.panel :write) (equal? (v s.working 0) "text"))
+      => (Studio-update s {.panel :fonts .font-query ""
+             .font-style (if (or (persian? s.input) (fa-face? (face-at (v s.working 6)))) "Farsi" "All")}))
+    (on :font-query [str]
+      when (eq? s.panel :fonts)
+      => (Studio-update s {.font-query str .font-style "All"}))
+    (on :font-style [name]
+      when (and (memq s.panel '(fonts font-groups)) (member name font-styles))
+      => (Studio-update s {.font-style name .font-query "" .panel :fonts}))
+    (on :import-iran []
+      when (and (eq? s.panel :fonts) (not s.iran-sans) (equal? s.op ""))
+      => (request s "import-iran" #f))
+    (on :font-select [id]
+      when (and (eq? s.panel :fonts) (integer? id) (<= 0 id)
+             (or (< id (vector-length typefaces)) (and (= id iran-id) s.iran-sans))
+             (or (not (persian? s.input)) (fa-face? (face-at id))))
+      => (Studio-update s {.panel :write .working (change s.working 6 id)}))
+    (on :style [i value]
+      when (or (not (= i 6)) (and (integer? value) (<= 0 value) (< value (vector-length typefaces))))
+      => (Studio-update s {.working (change s.working i value)}))
+    (on :write []
+      => (commit-text s))
+    (on :edit []
+      => (edit-layer s))
+    (on :pick [i]
+      => (Studio-update s {.panel #f .pick i}))
+    (on :adjust [i step]
+      => (let* [a (current s) out (replace-layer s (change a i (+ (v a i) step)))]
+           (Studio-update out {.panel :adjust})))
+    (on :zoom []
+      => (Studio-update s {.zoom (not s.zoom)}))
+    (on :copy []
+      when (current s)
+      => (let [a (current s)] (add-layer s (change a 2 (+ 8 (v a 2)) 3 (+ 8 (v a 3))))))
+    (on :delete []
+      when (current s)
+      => (record-change s (change s.doc 4 (list->vector (remq (current s) (layers s.doc)))) -1))
+    (on :rotate []
+      when (current s)
+      => (let* [a (current s) w (v a 4) h (v a 5) shift (/ (- w h) 2)]
+           (replace-layer s (change a 2 (+ (v a 2) shift) 3 (- (v a 3) shift) 4 h 5 w 11 (mod (+ 1 (v a 11)) 4)))))
+    (on :order [i j]
+      => (let* [ls (v s.doc 4) out (record-change s (change s.doc 4 (change ls i (v ls j) j (v ls i))) j)]
+           (Studio-update out {.panel :layers})))
+    (on :undo []
+      => (travel s #t))
+    (on :redo []
+      => (travel s #f))
+    (else => (handle-library s event)))
+  (defevent reduce-event [s event]
+    (on :series []
+      when (and (eq? s.page :preview) (equal? "" s.op))
+      => (series-start s))
+    (on :series-text [str]
+      => (cond
+           (when (not str) => (tell s "Copy a list of values first."))
+           (when (> (string-length str) 7600) => (tell s "Paste a shorter list of values."))
+           (else => (Studio-update s {.input str .notice ""}))))
+    (on :field [id]
+      when (memv id (field-indices s.doc))
+      => (Studio-update s {.panel :series .field id .notice ""}))
+    (on :numbering []
+      => (Studio-update s {.numbering (not s.numbering)}))
+    (on :apply-series []
+      when (eq? s.panel :series)
+      => (apply-series s))
+    (on :clear-series []
+      => (Studio-update s {.panel #f .series '#() .series-page 0 .copies 1 .notice "" .validation ""}))
+    (on :series-page [i]
+      when (batch? s)
+      => (Studio-update s {.series-page (limit i 0 (- (job-count s) 1)) .validation ""}))
+    (on :preview []
+      => (Studio-update s {.page :preview .panel #f .sent #f .copies 1 .validation "" .notice ""}))
+    (on :copies [n]
+      when (not (batch? s))
+      => (Studio-update s {.copies (limit (+ s.copies n) 1 (if (> s.fed 0) 1 20))}))
+    (on :threshold [n]
+      => (Studio-update s {.cutoff (limit (dot n) 32 224)}))
+    (on :enlarge []
+      => (Studio-update s {.enlarge (not s.enlarge)}))
+    (on :flip []
+      => (Studio-update s {.flip (not s.flip)}))
+    (on :dither []
+      => (Studio-update s {.dither (not s.dither)}))
+    (on :printer []
+      => (Studio-update s {.page :printer .connected-from (eq? s.page :preview) .panel #f .notice ""}))
+    (on :recover []
+      when (equal? s.profile "M220")
+      => (Studio-update s {.panel :recover .amount (if (v s.stock 2) 0 (min 10 (- (v s.stock 1) 10)))}))
+    (on :manual []
+      when (equal? s.profile "M220")
+      => (Studio-update s {.panel :manual .amount (min (max s.fed 10) (- (v s.stock 1) 10))}))
+    (on :amount [n]
+      => (Studio-update s {.amount (limit (+ s.amount n) 0 (- (v s.stock 1) 10))}))
+    (on :fed [n]
+      when (equal? s.profile "M220")
+      => (Studio-update s {.fed (if (v s.stock 2) 0 (limit n 0 (- (v s.stock 1) 10))) .copies 1 .panel #f}))
+    (on :news []
+      when (and (eq? s.page :printer) (not s.panel) (not s.connected-from) (equal? "" s.op))
+      => (Studio-update s {.panel :news .notice ""}))
+    (on :updates []
+      when (and (not s.connected-from) (not s.dirty) (not s.scanning)
+             (equal? "" s.pending) (equal? "" s.op) (memq s.page '(home printer)))
+      => (let [t (Studio-update s {.panel :updates .notice ""})]
+           (if (member (v s.release 0) '("available" "ready" "checking" "fetching" "installing")) t
+             (Studio-update t {.request (vector (uid) "update-check" #f)}))))
+    (on :update-auto []
+      when (and (eq? s.panel :updates) (not (equal? (v s.release 0) "installing")))
+      => (Studio-update s {.request (vector (uid) "update-auto" #f)}))
+    (on :update-install []
+      when (and (eq? s.panel :updates) (equal? "" s.op) (equal? "" s.pending)
+             (not s.dirty) (not s.connected-from)
+             (member (v s.release 0) '("available" "ready" "permission" "cancelled")))
+      => (Studio-update s {.request (vector (uid) "update-install" #f)
+             .release (change s.release 0 "installing")}))
+    (on :forget []
+      => (request s "forget" #f))
+    (on :stop-scan []
+      => (request (Studio-update s {.scanning #f}) "stop" #f))
+    (on :devices []
+      => (Studio-update s {.show-all (not s.show-all)}))
+    (on :confirm-device [d]
+      => (Studio-update s {.panel :pair .target d}))
+    (on :scan-first []
+      => (request (Studio-update s {.panel #f .scanning #t .devices '()}) "scan" #f))
+    (on :scan []
+      => (request (Studio-update s {.scanning #t .devices '()}) "scan" #f))
+    (on :connect [addr]
+      => (request (Studio-update s {.scanning #f .panel #f .reply ""}) "connect" (vector addr (pairing-profile s))))
+    (on :disconnect []
+      => (request s "disconnect" #f))
+    (on :begin []
+      when (and (equal? s.profile "M220") (not (equal? "" s.address)) (equal? "" s.pending))
+      => (request s "begin" #f))
+    (on :restore []
+      when (and (not (equal? "" s.pending)) (equal? s.address s.pending))
+      => (request s "restore" #f))
+    (on :export []
+      when (not (size-error s.profile s.stock))
+      => (request s "export" (proof-config s)))
+    (on :print []
+      when (size-error s.profile s.stock)
+      => (tell s (size-error s.profile s.stock)))
+    (on :print []
+      when (queue-error s)
+      => (tell s (queue-error s)))
+    (on :print []
+      when (and (eq? s.page :preview) (not s.panel) (not (size-error s.profile s.stock)) (not s.sent) (equal? "" s.pending) (equal? "" s.validation) (equal? "" s.op) (not (equal? "" s.address)))
+      => (request (Studio-update s {.progress 0}) "print" (queue-data s)))
+    (on :again []
+      => (Studio-update s {.sent #f .copies 1 .progress 0 .series-page 0}))
+    (on :cancel []
+      => (request s "cancel" #f))
+    (on :native-service [:hardware kind data]
+      => (service s kind data))
+    (on :native-view [key "iran-select" data w h]
+      when (and s.iran-sans (eq? s.panel :fonts) (equal? s.op ""))
+      => (Studio-update s {.panel :write .working (change s.working 6 iran-id)}))
+    (on :native-view [key kind data w h]
+      => (canvas-event s kind data))
+    (else => (handle-layer s event)))
+  (defn update [s event]
+    (let [t (reduce-event s event)]
+      ;; Wait for an idle Home screen. Never replace a draft or recovery prompt.
+      (if (and t.unread (eq? t.page :home) (not t.panel) (not t.dirty)
+          (not t.scanning) (equal? t.pending "") (equal? t.op "") (equal? t.notice ""))
+        (Studio-update t {.panel :news}) t))))

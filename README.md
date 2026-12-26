@@ -4,7 +4,7 @@
 
 Design labels on Android and print over Bluetooth with Phomemo printers or a Meva TP-P300.
 
-**[Download the signed APK](https://github.com/EmotionChipMissing/Spool/releases/latest/download/SpoolMoi.apk)** · [User guide](GUIDE.md) · [Release notes](https://github.com/EmotionChipMissing/Spool/releases/latest)
+**[Download the signed APK](https://github.com/EmotionChipMissing/Spool/releases/latest/download/SpoolMoi.apk)** · [User guide](GUIDE.md) · [Build from source](BUILDING.md) · [Release notes](https://github.com/EmotionChipMissing/Spool/releases/latest)
 
 Android 8.0 or newer · ARM64 · Bluetooth Classic
 
@@ -39,6 +39,12 @@ Spool is an independent app. Neither Phomemo nor Meva sponsors or endorses it.
 
 ## Install and update
 
-Open **SpoolMoi.apk** on your phone. Android may ask you to allow installs from your browser or file manager. Install future versions over the existing app to preserve your library. The source archives GitHub creates automatically contain this guide and screenshots.
+Open **SpoolMoi.apk** on your phone. Android may ask you to allow installs from your browser or file manager. Install future versions over the existing app to preserve your library.
 
 Spool can check GitHub for updates and download them on unmetered connections. Choose **Install update** when you’re ready. Manage checks under **Printer → App updates**. Read the changes after installation or revisit them in **Printer → What’s New**. [How updates and privacy work](GUIDE.md#updates-and-privacy)
+
+## Source code
+
+[Browse the 1.11.0 source](https://github.com/EmotionChipMissing/Spool/tree/source-v1.11.0) · [Download the source ZIP](https://github.com/EmotionChipMissing/Spool/releases/download/v1.11.0/Spool-1.11.0-source.zip) · [Build instructions](BUILDING.md)
+
+The [Moi app](app/) and [Android printer module](device/) are included with tests, fonts, templates and build tools. Use the named **Spool-1.11.0-source.zip** asset for this version. GitHub’s automatic archives for the original `v1.11.0` tag contain the guide and screenshots published with the APK.

@@ -1,0 +1,63 @@
+(library (app news)
+  (export news-dialog)
+  (import
+    (open app/model)
+    (open app/style)
+    moi/view
+    moi/canvas
+    moi/layout)
+
+  ;; Keep notes in the installed app so they match the build even offline.
+  (def notes-version "1.11.0")
+
+  (defn star [x y r]
+    (canvas/translate x y (fn []
+        (canvas/scale r r (fn []
+            (canvas/fill-path '((0 -1) (.27 -.27) (1 0) (.27 .27) (0 1) (-.27 .27) (-1 0) (-.27 -.27)) brand))))))
+  (defn theme-tile [x y angle fill symbol tone]
+    (canvas/translate x y (fn []
+        (canvas/rotate angle (fn []
+            (rect -34 -31 68 68 17 #x9e8fc9)
+            (rect -34 -34 68 68 17 fill)
+            (icon symbol 0 0 36 tone))))))
+  (defn cover []
+    (paint :cover 114 (fn [w h]
+        (rect 0 0 w h 20 (canvas/linear-gradient :horizontal #xe5dcff #xc3b2fb))
+        (let [mid (* .5 w)]
+          (theme-tile (- mid 34) 54 -.15 #xffe3b2 :radio-mast brand)
+          (theme-tile (+ mid 34) 57 .15 brand :layers #xe1d6ff)
+          (star (* .09 w) 33 7)
+          (star (* .09 w) 75 3)
+          (star (* .91 w) 71 8)
+          (star (* .87 w) 29 4)))))
+  (defn highlights [s w]
+    (let [narrow (< w 302)]
+      (list-column :notes 0 (list
+          (cover)
+          (gap :after-cover 10)
+          (paint :heading 48 (fn [width h]
+              (title (if s.fa 84 0) 24 (tr s "What’s New") (if narrow 23 26) (ink s) (- width 84))
+              (rect (if s.fa 0 (- width 70)) 9 70 30 15 (tint s))
+              (center (if s.fa 35 (- width 35)) 24 notes-version 14 (accent s) 60)))
+          (paint :intro 32 (fn [width h]
+              (title 0 16 (tr s "30 RF & Comms templates") 16 (ink s) width)))
+          (small s :once (tr s "Open Templates and tap RF for"))
+          (small s :revisit (tr s "antennas, filters and cable tags."))
+          (gap :before-layout 12)
+          (paint :type 32 (fn [width h]
+              (title 0 16 (tr s "24 new symbols") 16 (ink s) width)))
+          (small s :pick (tr s "Open Symbols in the editor to add"))
+          (small s :filter (tr s "a mast, mixer or network port."))))))
+  (defn news-dialog [s available-width available-height]
+    (let* [w (max 1 (min 394 (- available-width 32)))
+        h (max 1 (min 460 (- available-height 24)))
+        inset (if (< w 330) 16 22)
+        inner (max 1 (- w (* 2 inset)))]
+      (view/size w h
+        (row-stack :news-card h (list
+            (view/at 0 0 w h (paint :paper h (fn [width height]
+                  (rect 0 0 width height 30 (bg s)))))
+            (view/at 0 18 w (max 1 (- h 103))
+              (view/content-padding inset 0 inset 0 (view/scroll-view :news-scroll (highlights s inner))))
+            (view/at inset (- h 70) inner 52
+              (action s :acknowledge (tr s "Got it") '(back)))))))))

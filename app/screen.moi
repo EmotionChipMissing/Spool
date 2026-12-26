@@ -1,0 +1,60 @@
+(library (app screen)
+  (export screen)
+  (import
+    (open app/model)
+    (open app/style)
+    (open app/gallery)
+    (open app/workbench)
+    (open app/news)
+    moi/view
+    moi/motion
+    moi/controls
+    moi/layout
+    moi/canvas)
+
+  (defn screen [s viewport safe]
+    (let* [width (layout/width viewport) height (layout/height viewport)
+        keyboard (canvas/insets :keyboard)
+        bars (canvas/insets :system-bars) cutout (canvas/insets :cutout)
+        ;; The painted surface fills the window. Reserve side button bars
+        ;; and cutouts in full, but let backgrounds extend under gestures.
+        gutter (max 0 bars.left bars.right cutout.left cutout.right
+          (- (layout/x safe) 30) (- width (layout/x safe) (layout/width safe) 30))
+        w (max 1 (min 640 (- width (* 2 gutter))))
+        top (layout/y safe)
+        bottom (max 0 bars.bottom cutout.bottom keyboard.bottom (- height (layout/y safe) (layout/height safe)))
+        h (max 1 (- height top bottom))
+        x (* .5 (- width w))
+        tab (case s.page [(templates) 1] [(saved) 2] [(printer) 3] [else 0])
+        nav (and (not s.connected-from) (memq s.page '(home templates saved printer)))
+        ph (max 1 (- h (if nav 72 0)))
+        main (case s.page
+          [(editor) (editor-page s w ph)]
+          [(preview) (if (or s.sent (equal? s.op "print")) (receipt s w ph) (preview-page s w ph))]
+          [(printer) (printer-page s w ph)]
+          [else (library-page s w ph)])]
+      (view/with ([view/direction (if s.fa :rtl :ltr)]
+          [view/themed (controls s)]
+          [view/on-back (and (or s.panel (not (eq? s.page :home))) '(back))]
+          [view/animate :tab tab (motion/spring 4.4 .79)]
+          [view/animate :intro (if s.loaded 1 0) (motion/spring 2.2 .69)])
+        (row-stack :spool height (list
+            (view/at 0 0 width height
+              (controls/dialog :release-notes
+                (controls/bottom-sheet :modal
+                  (row-stack :page-base height (list
+                      (view/at 0 0 width height (paint :base height (fn [w h] (rect 0 0 w h 0 (bg s)))))
+                      (view/at x top w ph (view/enter-from 0 14 (motion/tween .22 :ease-out) main))
+                      (and nav (view/at 0 (+ top ph) width (+ 72 bottom)
+                          (paint :navigation (+ 72 bottom) (fn [w h] (rect 0 0 w h 0 (surface s))))))
+                      (and nav (view/at x (+ top ph) w 72 (tabs s w)))))
+                  (and s.panel (not (eq? s.panel :news)) (drawer s width (min 580 w) (max 1 (- h 8)) bottom))
+                  '(back))
+                (and (eq? s.panel :news) (news-dialog s w h))
+                '(back)))
+            (and (not (equal? "" s.notice))
+              (view/at (+ x 12) (+ top (if s.panel 2 (max 0 (- ph 121)))) (- w 24) 52
+                (view/enter-from 0 8 (motion/spring 4 .8)
+                  (tap :notice (tr s s.notice) '(clear) 52 (fn [tree node w h]
+                      (rect 0 0 w h 16 #x363047)
+                      (center (* .5 w) 26 (tr s s.notice) 13 #xffffff (- w 14)))))))))))))

@@ -1,0 +1,28 @@
+# Build output, tool caches and local settings
+/build/
+/dist/
+/verification/build/
+.gradle/
+.idea/
+__pycache__/
+*.pyc
+local.properties
+.env
+.env.*
+*.log
+*.apk
+*.aab
+*.apks
+*.map
+*.profraw
+
+# Local signing files
+*.keystore
+*.p12
+*.pfx
+*.dpapi
+*.jks
+*.key
+*.pem
+key.properties
+signing.properties

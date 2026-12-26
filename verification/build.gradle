@@ -1,0 +1,36 @@
+plugins { id 'com.android.library' version '8.9.2' }
+
+android {
+    namespace 'studio.spool.verification'
+    compileSdk 35
+    defaultConfig { minSdk 26 }
+    sourceSets {
+        main {
+            java.srcDirs = ['../device/native/android/java','build/moi-interfaces']
+            assets.srcDirs = ['build/moi-assets']
+        }
+    }
+    testOptions.unitTests.includeAndroidResources = true
+    testOptions.unitTests.all {
+        systemProperty 'robolectric.dependency.repo.url', 'https://repo.maven.apache.org/maven2'
+        systemProperty 'spool.fixtures', file('../tests/fixtures').absolutePath
+        systemProperty 'spool.catalog', file('build/catalog').absolutePath
+        testLogging { events 'passed', 'failed', 'skipped'; exceptionFormat 'full' }
+    }
+}
+tasks.register('copyMoiInterfaces', Sync) {
+    from(System.getenv('MOI_SOURCE')+'/platforms/android/app/src/views/java') {
+        include '**/MoiView.java','**/MoiService.java'
+    }
+    into 'build/moi-interfaces'
+}
+tasks.register('copyMoiAssets', Sync) {
+    from '../assets'
+    into 'build/moi-assets/content'
+}
+preBuild.dependsOn copyMoiInterfaces,copyMoiAssets
+dependencies {
+    implementation 'com.google.zxing:core:3.5.3'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.15.1'
+}
