@@ -1,3 +1,5 @@
+<p align="center" dir="ltr"><strong>English</strong> · <a href="README.fa.md">فارسی</a></p>
+
 <div align="center">
 
 <img src="icon.png" alt="" width="68">
