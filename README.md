@@ -8,7 +8,7 @@
 
 **Design labels offline on Android and Windows. Print one label or a batch of up to 100.**
 
-[**Android · Signed APK**](https://github.com/EmotionChipMissing/Spool/releases/latest/download/SpoolMoi.apk)　·　[**Windows x64 · ZIP**](https://github.com/EmotionChipMissing/Spool/releases/latest/download/Spool-Windows-x64-signed.zip)
+[**Android · Signed APK**](https://github.com/EmotionChipMissing/Spool/releases/latest/download/SpoolMoi.apk)　·　[**Windows x64 · ZIP**](https://github.com/EmotionChipMissing/Spool/releases/download/v1.13.0-windows/Spool-Windows-x64-signed.zip)
 
 [Printer support](#printer-support) · [Android guide](GUIDE.md) · [Windows guide](windows/README.md) · [Source and MIT license](#source-and-license)
 
@@ -16,7 +16,13 @@
 
 </div>
 
-## New in 1.12.2
+## New in Windows 1.13.0
+
+Open **Updates** in the sidebar to check GitHub, choose when to download, or revisit **What’s new**. Spool can download a verified update while you work. Choose **Install and restart** when you’re ready. Your saved labels and templates stay on the PC.
+
+Already using Windows 1.12.2? [Download 1.13.0 once](https://github.com/EmotionChipMissing/Spool/releases/download/v1.13.0-windows/Spool-Windows-x64-signed.zip) and extract it to a new folder. Future updates are available in the app. Android stays on 1.12.2.
+
+## Highlights from 1.12.2
 
 <img src="screenshots/windows-editor.png" alt="The Windows editor with the 10 kΩ layer selected on a resistor label and alignment controls on the right" width="100%">
 
@@ -69,7 +75,7 @@ Choose your model under **Printer**. Spool sets the print width and checks the p
 
 ### Windows x64
 
-[Download the Windows ZIP](https://github.com/EmotionChipMissing/Spool/releases/latest/download/Spool-Windows-x64-signed.zip), extract the whole **Spool** folder and run **Spool.exe**. Keep the **web** folder beside it. The executable is self-signed by **EmotionChipMissing**. Windows may show an unknown publisher warning. [Verify the ZIP with GitHub](windows/signing/README.md) before extracting it. Leave your Windows trust settings unchanged. Spool needs the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). To update, close Spool and extract the new version into a fresh folder. Saved designs stay in your Windows profile.
+[Download the Windows ZIP](https://github.com/EmotionChipMissing/Spool/releases/download/v1.13.0-windows/Spool-Windows-x64-signed.zip), extract the whole **Spool** folder and run **Spool.exe**. Keep the **web** folder beside it. The executable is self-signed by **EmotionChipMissing**. Windows may show an unknown publisher warning. [Verify the ZIP with GitHub](windows/signing/README.md) before extracting it. Leave your Windows trust settings unchanged. Spool needs the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Use a writable folder in your Windows profile. Under **Updates**, daily checks and automatic downloads on unmetered connections are on by default. You can turn either off. [Updates and privacy](windows/README.md#app-updates)
 
 ### Android 8.0 or later · ARM64
 
@@ -81,7 +87,7 @@ Choose your model under **Printer**. Spool sets the print width and checks the p
 
 ## Source and license
 
-[Download both source trees for 1.12.2](https://github.com/EmotionChipMissing/Spool/releases/download/v1.12.2/Spool-1.12.2-source.zip) · [Build Android](BUILDING.md) · [Build Windows](windows/BUILDING.md)
+[Windows 1.13.0 source](https://github.com/EmotionChipMissing/Spool/tree/v1.13.0-windows/windows) · [Download both source trees for 1.12.2](https://github.com/EmotionChipMissing/Spool/releases/download/v1.12.2/Spool-1.12.2-source.zip) · [Build Android](BUILDING.md) · [Build Windows](windows/BUILDING.md)
 
 Spool’s original code is open source under the **[MIT License](LICENSE)**. The Android project lives at the repository root, including the [Moi UI](app/) and [native printer module](device/). The [Windows project](windows/) uses the same catalog and includes its own editor, printer transport and tests.
 
