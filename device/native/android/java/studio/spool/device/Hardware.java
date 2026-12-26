@@ -36,6 +36,7 @@ public final class Hardware implements MoiService {
     private SharedPreferences prefs;
     private Picker picker;
     private Updates updates;
+    private Studio studio;
     private volatile String address="",model="";
     private Bitmap export;
     private boolean registered;
@@ -86,7 +87,7 @@ public final class Hardware implements MoiService {
         else a.registerReceiver(receiver,f);
         registered=true;state();
         if(IranSans.load(a)!=null)send("iran-ready","");
-        updates=new Updates(a,picker,sink);
+        studio=new Studio(a,picker,prefs,sink);updates=new Updates(a,picker,sink);ui.postDelayed(this::widget,400);
     }
     void found(BluetoothDevice d){
         if(d==null)return;
@@ -208,14 +209,15 @@ public final class Hardware implements MoiService {
     void print(JSONArray args) throws Exception{
         if(prefs.contains("restore"))throw new IllegalStateException("Restore Gap before printing.");
         final BluetoothSocket printer = link;
-        int count = LabelQueue.run(activity,model,args,()->cancel,new LabelQueue.Writer(){
+        int[] written={0};int count;
+        try{count = LabelQueue.run(activity,model,args,()->cancel,new LabelQueue.Writer(){
             public void write(byte[] job, int number) throws Exception {
                 if(printer==null || link!=printer || prefs.contains("restore"))throw new IOException();
                 Hardware.this.write(job);
-                send("progress",String.valueOf(number));
+                written[0]=number;send("progress",String.valueOf(number));
             }
             public void between() throws InterruptedException {Thread.sleep(1200);}
-        });
+        });}finally{if(written[0]>0)studio.record(args,written[0]);}
         send("sent",String.valueOf(count));
     }
     interface Task {void run() throws Exception;}
@@ -242,6 +244,7 @@ public final class Hardware implements MoiService {
             if(op.isEmpty()||key.equals(lastRequest))return;
             lastRequest=key;
             switch(op){
+                case "workshop":studio.open(j.getString(2));break;
                 case "news-seen":
                 case "update-check":case "update-auto":case "update-install":updates.command(op);break;
                 case "scan":reconnect=null;scan();break;
@@ -306,6 +309,7 @@ public final class Hardware implements MoiService {
         }
         public void onActivityResult(int request,int result,Intent data){
             Hardware h=owner;if(h==null)return;
+            if(request>=70&&request<=73){h.studio.result(request,result,data);return;}
             if(request==Updates.SETTINGS){h.updates.settingsResult();return;}
             Bitmap image=h.export;h.export=null;
             if(result!=Activity.RESULT_OK||data==null||data.getData()==null){h.send("done","dismiss");return;}
@@ -324,8 +328,16 @@ public final class Hardware implements MoiService {
             });
         }
     }
-    public void resume(){if(updates!=null)updates.automatic();}
+    void widget(){
+        if(prefs!=null&&prefs.contains("widget")){
+            long time=prefs.getLong("widget",0);
+            prefs.edit().remove("widget").apply();
+            if(Math.abs(System.currentTimeMillis()-time)<60000)send("widget","");
+        }
+    }
+    public void resume(){widget();if(updates!=null)updates.automatic();}
     public void close(){
+        if(studio!=null)studio.close();
         if(updates!=null)updates.close();
         if(inputFocus!=null)activity.getWindow().getDecorView().getViewTreeObserver().removeOnGlobalFocusChangeListener(inputFocus);
         if(picker!=null&&picker.owner==this)picker.owner=null;

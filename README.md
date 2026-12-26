@@ -8,7 +8,7 @@
 
 **Design labels offline on Android and Windows. Print one label or a batch of up to 100.**
 
-[**Android · Signed APK**](https://github.com/EmotionChipMissing/Spool/releases/latest/download/SpoolMoi.apk)　·　[**Windows x64 · ZIP**](https://github.com/EmotionChipMissing/Spool/releases/download/v1.13.0-windows/Spool-Windows-x64-signed.zip)
+[**Android · Signed APK**](https://github.com/EmotionChipMissing/Spool/releases/latest/download/SpoolMoi.apk)　·　[**Windows x64 · ZIP**](https://github.com/EmotionChipMissing/Spool/releases/download/v1.14.0/Spool-Windows-x64-signed.zip)
 
 [Printer support](#printer-support) · [Android guide](GUIDE.md) · [Windows guide](windows/README.md) · [Source and MIT license](#source-and-license)
 
@@ -16,11 +16,20 @@
 
 </div>
 
-## New in Windows 1.13.0
+## New in 1.14.0 for Android and Windows
 
-Open **Updates** in the sidebar to check GitHub, choose when to download, or revisit **What’s new**. Spool can download a verified update while you work. Choose **Install and restart** when you’re ready. Your saved labels and templates stay on the PC.
+**Label a resistor drawer in a few taps.** Open **Workshop → Resistor**, select E12, and enter 1000 to 10000 Ω. Preview the 13 labels from 1 kΩ to 10 kΩ, numbered A01 to A13. Workshop also creates IC and battery labels and turns a datasheet link into a QR code.
 
-Already using Windows 1.12.2? [Download 1.13.0 once](https://github.com/EmotionChipMissing/Spool/releases/download/v1.13.0-windows/Spool-Windows-x64-signed.zip) and extract it to a new folder. Future updates are available in the app. Android stays on 1.12.2.
+- Move editable **[.spool projects](PROJECTS.md)** between devices, back up your saved library and restore it as copies. Photos travel with the project. Install custom TTF and OTF fonts separately.
+- Recover an unfinished draft after an interruption. Reopen a recent transfer from **Print history**, check the preview and confirm before reprinting.
+- Snap layers to guides, distribute them evenly, lock or hide them, and turn on millimeter rulers and a grid. Add freehand strokes, borders, tables, arrows and dimensions.
+- Curve text around a circle, set it vertically, or reverse it to white on black. Choose text direction and digits independently for Persian and English.
+- Crop and mask photos, adjust them for thermal paper and calibrate print position and darkness for your printer model and stock.
+- Try **Appearance** for accent colors and AMOLED black. Use **Ctrl+K** for Windows commands or add the Android reprint widget.
+
+[Try the editable 50 mm round label](tests/fixtures/workshop.spool) · [Workshop guide](PROJECTS.md)
+
+Open **Updates** to check for releases. Windows 1.12.2 users can [download this version once](https://github.com/EmotionChipMissing/Spool/releases/download/v1.14.0/Spool-Windows-x64-signed.zip) and extract it to a new writable folder for future in-app updates.
 
 ## Highlights from 1.12.2
 
@@ -75,7 +84,7 @@ Choose your model under **Printer**. Spool sets the print width and checks the p
 
 ### Windows x64
 
-[Download the Windows ZIP](https://github.com/EmotionChipMissing/Spool/releases/download/v1.13.0-windows/Spool-Windows-x64-signed.zip), extract the whole **Spool** folder and run **Spool.exe**. Keep the **web** folder beside it. The executable is self-signed by **EmotionChipMissing**. Windows may show an unknown publisher warning. [Verify the ZIP with GitHub](windows/signing/README.md) before extracting it. Leave your Windows trust settings unchanged. Spool needs the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Use a writable folder in your Windows profile. Under **Updates**, daily checks and automatic downloads on unmetered connections are on by default. You can turn either off. [Updates and privacy](windows/README.md#app-updates)
+[Download the Windows ZIP](https://github.com/EmotionChipMissing/Spool/releases/download/v1.14.0/Spool-Windows-x64-signed.zip), extract the whole **Spool** folder and run **Spool.exe**. Keep the **web** folder beside it. The executable is self-signed by **EmotionChipMissing**. Windows may show an unknown publisher warning. [Verify the ZIP with GitHub](windows/signing/README.md) before extracting it. Leave your Windows trust settings unchanged. Spool needs the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Use a writable folder in your Windows profile. Under **Updates**, daily checks and automatic downloads on unmetered connections are on by default. You can turn either off. [Updates and privacy](windows/README.md#app-updates)
 
 ### Android 8.0 or later · ARM64
 
@@ -87,7 +96,7 @@ Choose your model under **Printer**. Spool sets the print width and checks the p
 
 ## Source and license
 
-[Windows 1.13.0 source](https://github.com/EmotionChipMissing/Spool/tree/v1.13.0-windows/windows) · [Download both source trees for 1.12.2](https://github.com/EmotionChipMissing/Spool/releases/download/v1.12.2/Spool-1.12.2-source.zip) · [Build Android](BUILDING.md) · [Build Windows](windows/BUILDING.md)
+[Download the Android and Windows source for 1.14.0](https://github.com/EmotionChipMissing/Spool/releases/download/v1.14.0/Spool-1.14.0-source.zip) · [Build Android](BUILDING.md) · [Build Windows](windows/BUILDING.md)
 
 Spool’s original code is open source under the **[MIT License](LICENSE)**. The Android project lives at the repository root, including the [Moi UI](app/) and [native printer module](device/). The [Windows project](windows/) uses the same catalog and includes its own editor, printer transport and tests.
 

@@ -70,7 +70,7 @@ function host(op,payload={}){
   });
 }
 bridge.addEventListener('message',({data:m})=>{
-  if(m.progress){if(el('progress'))el('progress').textContent=t(transferLabel(dest))+' '+m.progress+' / '+printCount;return;}
+  if(m.progress){sentSoFar=m.progress;if(el('progress'))el('progress').textContent=t(transferLabel(dest))+' '+m.progress+' / '+printCount;return;}
   const task=pending.get(m.id);if(!task)return;pending.delete(m.id);
   if(m.error)task.reject(Error(m.error));else task.resolve(m.value);
 });
@@ -123,12 +123,13 @@ function home(next='Home',filter='All',batch=false){
     ${nav('home','Home','panels-top-left',page==='Home')}
     ${nav('templates','Templates','layout-grid',page==='Templates'&&group==='All',145)}
     ${nav('saved','Saved','bookmark',page==='Saved',library.length)}
+    ${nav('workshop','Workshop','cpu',false)}${nav('history','Print history','refresh-cw',false)}${nav('projects','Project files','download',false)}
     <div class="legend">${t('Collections')}</div>
     ${groups.map((g,i)=>nav('group:'+i,g,['package','cpu','radio','moon'][i],g===group,[50,50,30,15][i])).join('')}
     <div class="foot stack">
       ${nav('updates','Updates','refresh-cw',false)}
       ${nav('printer','Printer','printer',false,current)}
-      <div class="flex">${button('lang',fa?'English':'فارسی','','grow btn') }${ib('night',night?'sun':'moon',night?'Light mode':'Dark mode')}</div>
+      <div class="flex">${button('lang',fa?'English':'فارسی','','grow btn') }${ib('appearance','shapes','Appearance')}${ib('night',night?'sun':'moon',night?'Light mode':'Dark mode')}</div>
     </div></aside>
     <main class="workspace"><div class="page">
      <header class="spread top"><h1>${t(group==='All'?page:group)}</h1>
@@ -179,7 +180,8 @@ const actions={
 document.addEventListener('click',async e=>{
   let b=e.target.closest('button[data-act]');if(!b||b.disabled)return;
   const [cmd,arg]=b.dataset.act.split(':');
-  try{await actions[cmd](arg,b);}catch(err){report(err);}
+  try{if((cmd==='open'||cmd==='library')&&!motionPreference.matches)peelFrom(b);
+    await actions[cmd](arg,b);}catch(err){report(err);}
 });
 async function start(){
   const init=await host('init');models=init.models;testing=init.test;
@@ -198,7 +200,7 @@ async function start(){
     req.onsuccess=()=>ok(req.result);req.onerror=()=>fail(req.error);
   });
   const returning=localStorage.getItem('prefs')!==null;
-  await reload();home();
+  await reload();await openVault();home();if(!testing)await recover();
   await startUpdates(init.version,returning);
   if(testing)await selfTest();
 }

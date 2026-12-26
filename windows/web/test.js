@@ -168,6 +168,46 @@ async function selfTest(){
   await editDocument(clone(catalog.templates[3]));await capture('wifi',[1280,828]);leave();
   await editDocument(clone(catalog.templates[0]));await capture('barcode');leave();
   check(true,'Native endpoint structure, band parsing, blank rejection, preflight and PNG export');
+    current='M220';fa=night=false;home();await pause(50);
+  await capture('workbench-home',[1250,830]);
+  workshop();await capture('workbench-generator');
+  check(resistorValues(12,1000,10000).join(',')==='1 kΩ,1.2 kΩ,1.5 kΩ,1.8 kΩ,2.2 kΩ,2.7 kΩ,3.3 kΩ,3.9 kΩ,4.7 kΩ,5.6 kΩ,6.8 kΩ,8.2 kΩ,10 kΩ','E12 exact list');
+  for(const n of [24,48,96,192])check(resistorValues(n,100,999).length===n,'E'+n+' decade');
+  await generate('0');check(rows.length===13&&rows[12][4][1][1]==='A13','Resistor generator to print preview');
+  const run=runDetails();await rememberRun(2,{...run,values:'1 kΩ\n1.2 kΩ'});close();leave();
+  await showHistory();await reprint(0);check(rows.length===2&&rows[1][4][5][1]==='1.2 kΩ','History opens a batch for reprint');
+  close();leave();workshop(1);el('url').value='https://example.com/555';await generate('1');
+  check(doc[4].at(-1)[0]==='qr'&&!!proof(doc,profile(),prefsPrint).job.bits,'IC with datasheet QR proof');leave();
+  workshop(2);await generate('2');check(doc[4].some(a=>a[1].includes('mAh')),'Battery label');
+  await saveDraft();const draft=await vault('get','draft');check(draft.doc[0]===doc[0],'Recoverable draft after creation');
+  watch.disconnect();home();await recover();check(dirty&&doc[0]===draft.doc[0],'Restore draft as unsaved');
+  select(0);actions.lock();const n=doc[4].length;actions.delete();check(doc[4].length===n,'Locked layer survives delete');
+  actions.lock();const before=proof(doc,profile(),prefsPrint).job.bits;actions.hide();
+  check(proof(doc,profile(),prefsPrint).job.bits!==before,'Hidden layer omitted from print');actions.hide();
+  const space=[0,5,50].map(x=>makeLayer('text','X',x,0,4,10));
+  check(spaced(space,2)[1][1]===25&&guideSnap(space[1],space,2,100,3).start===4,'Snap and distribution');
+  close();leave();await editDocument(['Workshop',50,50,true,[],'Mine',1,'',false,1]);
+  addKind('text','Spool   •   کارگاه   123');optionsDialog();fire('o2','2');fire('o4','2');actions.commitStyle();
+  check(typeset('1',fx(layer()))==='۱'&&!!proof(doc,profile(),prefsPrint).job.bits,'Mixed script arc and Persian digits');
+  newTool('border');actions.commitStyle();el('toast').textContent='';await capture('workbench-curve');
+  const data=projectText([doc],'project');const copy=parseProjects(data)[3][0];
+  const android=parseProjects("[\"Spool\",1,\"project\",[[\"Workshop\",50,50,true,[[\"text\",\"Spool   •   کارگاه   123\",0,0,400,400,0,false,false,1,false,0,false,0,[0,0,2,0,2,3,3,3,0,0,0,100,100,\"\",0,0,0,0,180]],[\"border\",\"Double\",6,6,388,388,0,false,false,1,false,0,false,0,[0,0,0,0,0,3,3,3,1,0,0,100,100,\"\",0,0,0,0,180]]],\"Mine\",0,\"\",false,1]]]")[3][0];
+  check(proof(android,profile(),prefsPrint).job.bits===proof(doc,profile(),prefsPrint).job.bits,'Windows to Android to Windows preserves layers and monochrome proof');
+  check(proof(copy,profile(),prefsPrint).job.bits===proof(doc,profile(),prefsPrint).job.bits,'Portable project keeps the dots');
+  await saveProject(false);await restoreLibrary([copy]);check(library.some(r=>r.doc[0]==='Workshop'),'Restore library adds copies');
+  let rejected=false;const malformed=clone(copy);malformed[4][0][14][6]=10000;
+  try{parseProjects(JSON.stringify(['Spool',1,'project',[malformed]]));}catch{rejected=true;}check(rejected,'Refuse invalid layer options');
+  await editDocument(['Drawing',50,50,false,[],'Mine',1,'',false,0]);
+  for(const kind of ['arrow','dimension','table']){newTool(kind);if(dialog.open)actions.commitStyle();check(proof(doc,profile(),prefsPrint).job.bits.length,kind+' proof');}
+  insertTool(makeLayer('ink','[[[0,0],[400,500],[900,300]]]',10,10,120,100));check(!!proof(doc,profile(),prefsPrint).job.bits,'Freehand proof');
+  addKind('picture','nidec');optionsDialog();fire('o14',2);fire('o8',1);fire('o9',10);fire('o17',50);actions.commitStyle();
+  check(fx(layer())[11]===90&&!!proof(doc,profile(),prefsPrint).job.bits,'Crop, mask and thermal photo proof');
+  await capture('workbench-tools');printDialog();calibrate();el('calX').value='1';applyCal();check(calibration(profile(),doc).x===8,'Calibration uses physical millimeters');close();
+  localStorage.removeItem(calKey(profile(),doc));
+  const fontData=await (await fetch('content/fonts/'+catalog.fonts[0].file)).arrayBuffer();
+  addKind('text','Custom face');await addFont(new File([fontData],'MyFont.ttf'));check(customFaces.has(fx(layer())[13])&&!!proof(doc,profile(),prefsPrint).job.bits,'Import a font and print');
+  leave();await pause(300);check(!(await vault('get','draft')),'Leaving without changes clears the draft');
+  fa=true;home();workshop(2);await capture('workbench-fa',[960,675]);close();fa=false;home();
   await host('done',{ok:true,report:logs.join('\n')});
  }catch(e){await host('done',{ok:false,report:logs.join('\n')+'\n'+(e.stack||String(e))});}
 }

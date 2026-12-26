@@ -111,7 +111,8 @@
           (view/at 6 0 (- w 12) 56
             (hstack :top 2 (list
                 (round-button s :exit :close (tr s "Close editor") '(back))
-                (view/size (- w 207) 48 (paint :title 48 (fn [w h] (start-title s 0 24 (ui-name s s.doc) 18 (ink s) w))))
+                (view/size (- w 254) 48 (paint :title 48 (fn [w h] (start-title s 0 24 (ui-name s s.doc) 18 (ink s) w))))
+                (text-action s :workshop (tr s "Tools") '(workshop "editor") 47)
                 (text-action s :save (tr s "Save") '(save) 52)
                 (view/size 86 48 (tap :print (tr s "Print preview") '(preview) 48 (fn [tree node w h]
                       (rect 0 4 86 40 20 (if s.night #xd4c4ff brand))
@@ -287,6 +288,7 @@
                   (stepper s :copies inner (tr s "Copies") (number->string s.copies)
                     (and (> s.copies 1) '(copies -1)) (and (< s.copies 20) '(copies 1)))))
               (darkness s inner)
+              (mini-btn s :calibrate (tr s "Calibrate printer") '(workshop "calibration") #f)
               (toggle s :dither inner (tr s "Dither photos") s.dither)
               (toggle s :flip inner (tr s "Rotate 180°") s.flip))))
         (print-action s) 60)))

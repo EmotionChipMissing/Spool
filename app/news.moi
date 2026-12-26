@@ -8,7 +8,7 @@
     moi/layout)
 
   ;; Keep notes in the installed app so they match the build even offline.
-  (def notes-version "1.12.2")
+  (def notes-version "1.14.0")
 
   (defn star [x y r]
     (canvas/translate x y (fn []
@@ -40,14 +40,14 @@
               (rect (if s.fa 0 (- width 70)) 9 70 30 15 (tint s))
               (center (if s.fa 35 (- width 35)) 24 notes-version 14 (accent s) 60)))
           (paint :intro 32 (fn [width h]
-              (title 0 16 (tr s "Align layers in one tap") 16 (ink s) width)))
-          (small s :once (tr s "Select a layer and tap Align."))
-          (small s :revisit (tr s "Match the label or another layer."))
+              (title 0 16 (tr s "Tools for your workbench") 16 (ink s) width)))
+          (small s :once (tr s "Generate resistor, IC and battery labels."))
+          (small s :revisit (tr s "Choose Tools for drawing and text layouts."))
           (gap :before-layout 12)
           (paint :type 32 (fn [width h]
-              (title 0 16 (tr s "A new way to switch themes") 16 (ink s) width)))
-          (small s :pick (tr s "Tap the sun or moon for a wave."))
-          (small s :filter (tr s "Search to see templates glide."))))))
+              (title 0 16 (tr s "Take your designs with you") 16 (ink s) width)))
+          (small s :pick (tr s "Transfer a .spool file or back up Saved."))
+          (small s :filter (tr s "Reprint from history and recover drafts."))))))
   (defn news-dialog [s available-width available-height]
     (let* [w (max 1 (min 394 (- available-width 32)))
         h (max 1 (min 460 (- available-height 24)))

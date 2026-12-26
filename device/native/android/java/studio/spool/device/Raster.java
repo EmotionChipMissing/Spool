@@ -73,6 +73,11 @@ final class Raster {
         Canvas c=new Canvas(image);
         c.drawColor(Color.WHITE);
         if(pw!=width)c.scale(pw/(float)width,ph/(float)height);
+        if(proof&&!config.optBoolean(11)){
+            android.content.SharedPreferences prefs=app.getSharedPreferences("paper",0);
+            String key=Studio.calKey(config);
+            c.translate(prefs.getInt(key+"x",0),prefs.getInt(key+"y",0));
+        }
         if(proof && config.optBoolean(6)) c.rotate(180,width/2f,height/2f);
         if(round){
             Path path=new Path();
@@ -82,9 +87,9 @@ final class Raster {
         problem=null;smallText=false;
         for(int i=0;i<layers.length();i++){
             int save=c.save();
-            try{draw(c,layers.optJSONArray(i));}
+            try{if(!Artwork.flag(layers.optJSONArray(i),1))draw(c,layers.optJSONArray(i));}
             catch(IllegalArgumentException ex){
-                problem="Import IRANSans before printing.".equals(ex.getMessage())?ex.getMessage():"Check the size or contents of the code.";
+                problem=ex.getMessage()!=null&&ex.getMessage().startsWith("Import ")?ex.getMessage():"Check the size or contents of the code.";
             }
             catch(Exception e){ problem=e instanceof IOException?"Image unavailable. Reinsert it before printing.":"Check the size or contents of the code."; }
             finally{c.restoreToCount(save);}
@@ -119,21 +124,23 @@ final class Raster {
         c.rotate(turns*90);
         c.translate(-w/2,-h/2); c.clipRect(0,0,w,h);
         Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-        if(a.optBoolean(8)){c.drawColor(Color.BLACK); p.setColor(Color.WHITE);}
+        boolean arc=kind.equals("text")&&a.optJSONArray(14)!=null&&a.optJSONArray(14).optInt(2)>=2;
+        if(a.optBoolean(8)){if(!arc)c.drawColor(Color.BLACK); p.setColor(Color.WHITE);}
         JSONArray crop=a.optJSONArray(12);
         if(crop!=null || kind.equals("picture")){
             Bitmap src=bitmap(crop!=null?"nidec":v);
+            if(crop==null&&Artwork.editedPicture(a)){Artwork.picture(c,src,a,w,h);return;}
             Rect r=crop==null?new Rect(0,0,src.getWidth(),src.getHeight()):
                 new Rect(crop.optInt(0),crop.optInt(1),crop.optInt(0)+crop.optInt(2),crop.optInt(1)+crop.optInt(3));
             float k=Math.min(w/r.width(),h/r.height()),x=(w-r.width()*k)/2,y=(h-r.height()*k)/2;
             p.setFilterBitmap(crop==null);
             c.drawBitmap(src,r,new RectF(x,y,w-x,h-y),p);
         }else if(kind.equals("text")){
-            float pad=a.optBoolean(8)?Math.min(w,h)*.1f:0;
+            float pad=a.optBoolean(8)&&!arc?Math.min(w,h)*.1f:0;
             c.translate(pad,pad);
             // Optional tracking, in hundredths of an em. Old documents retain their metrics.
             if(a.length()>13 || a.optInt(6)==3)p.setLetterSpacing(a.optInt(13,5)/100f);
-            text(c,v,w-2*pad,h-2*pad,a.optInt(6),a.optBoolean(7),a.optInt(9,1),p);
+            Artwork.lettering(this,c,a,p,w-2*pad,h-2*pad);
         }else if(kind.equals("shape")){
             if(v.equals("Lancet")||v.equals("Coffin")||v.equals("Plaque")||v.equals("Wax seal")){
                 c.scale(w/100,h/100);
@@ -150,6 +157,8 @@ final class Raster {
             c.translate((w-side)/2,(h-side)/2); c.scale(side/100,side/100);
             if(kind.equals("symbol"))Symbols.get(app,v).draw(c,p);
             else art(c,v,p);
+        }else if(kind.matches("arrow|dimension|table|ink|border")){
+            Artwork.extra(this,c,a,p,w,h);
         }else{
             boolean qr=kind.equals("qr"),caption=!qr&&a.optBoolean(10);
             EnumMap<EncodeHintType,Object> hints=new EnumMap<>(EncodeHintType.class);
@@ -186,10 +195,11 @@ final class Raster {
             p.setLetterSpacing(0);
             p.setTextLocale(new java.util.Locale("fa"));
         }
-        p.setTypeface(face(app,font));p.setFakeBoldText(bold);p.setTextSize(100);
+        boolean supplied=p.getTypeface()!=null;
+        if(!supplied)p.setTypeface(face(app,font));p.setFakeBoldText(bold);p.setTextSize(100);
         String[] lines=s.split("\n",-1);
         // Keep the original four faces pixel-identical for saved documents.
-        if(font==IranSans.ID || (font>=4 && font<fonts.length)){fitInk(c,s,lines,w,h,align,p);return;}
+        if(supplied || font==IranSans.ID || (font>=4 && font<fonts.length)){fitInk(c,s,lines,w,h,align,p);return;}
         float widest=1;
         for(String line:lines) widest=Math.max(widest,p.measureText(line));
         float k=Math.min(w/widest,h/(104*lines.length));

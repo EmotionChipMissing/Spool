@@ -51,9 +51,9 @@ function showNews(){
  const row=(sym,title,copy)=>`<div class="newsRow"><span>${icon(sym)}</span><div><h3>${t(title)}</h3><p>${t(copy)}</p></div></div>`;
  show('What’s new',`<section class="stack" id="newsPane">
  <div class="updateBanner"><span class="updateGlyph">${icon('sparkles')}</span><h2>Spool ${badgeVersion(updater.version)}</h2></div>
- ${row('download','Updates on Windows','Spool checks GitHub each day. Choose when to install and restart.')}
- ${row('check','Verified before installation','Each update is checked against the publisher’s signature and its SHA-256 checksum.')}
- ${row('bookmark','Your labels stay here','Only Spool files are replaced. Your library stays on this PC.')}
+ ${row('download','Workshop','Generate resistor, IC and battery labels.')}
+ ${row('check','Print history and recovery','Open Print history to reprint. Spool recovers unfinished labels automatically.')}
+ ${row('bookmark','Take your designs with you','Transfer a .spool file or back up Saved.')}
  ${button('close','Got it','','primary')}</section>`,460);
 }
 function showUpdates(){

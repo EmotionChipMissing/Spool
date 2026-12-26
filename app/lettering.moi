@@ -29,8 +29,8 @@
         (fn [tree node w h]
           (rect 0 1 w 56 18 (tint s))
           (title (if s.fa (- w 66) 16) 29 (tr s "Font") 15 (weak s) 49)
-          (if (= (v face 0) iran-id)
-            (start-title s (if s.fa 44 76) 29 (face-name s face) 18 (ink s) (- w 122))
+          (if (or (= (v face 0) iran-id) (and (> (vector-length s.working) 14) (not (equal? (v (v s.working 14) 13) ""))))
+            (start-title s (if s.fa 44 76) 29 (if (= (v face 0) iran-id) (face-name s face) (tr s "Custom fonts")) 18 (ink s) (- w 122))
             (specimen s face (if (fa-face? face) (v face 5) (v face 1)) (if s.fa 44 76) 29 (- w 122) 23 12 (ink s) :normal))
           (icon (if s.fa :back :chev) (if s.fa 22 (- w 22)) 29 18 (accent s))))))
   (defn font-row [s str face]
@@ -73,11 +73,10 @@
             (let* [offer (offer-iran? s)
                 field (view/field :find-font (if offer (if s.fa "جستجوی قلم" "Search fonts") (tr s "Search fonts or styles"))
                   s.font-query (fn [str] (list :font-query str)))]
-              (if offer
-                (hstack :search-tools 6 (list
-                    (view/size (- w 128) 50 field)
-                    (view/size 122 48 (mini-btn s :import-iran "+ IRANSans" '(import-iran) #f))))
-                field)))
+              (hstack :search-tools 6 (list
+                  (view/size (- w (if offer 152 94)) 50 field)
+                  (and offer (view/size 80 48 (mini-btn s :import-iran "IRANSans" '(import-iran) #f)))
+                  (view/size (if offer 60 88) 48 (mini-btn s :custom-fonts (if s.fa "+ قلم" "+ Font") '(workshop "font") #f))))))
           (view/at 18 55 w 46
             (if (persian? s.input)
               (mini-btn s "Farsi" (tr s "Farsi") '(font-style "Farsi") #t)

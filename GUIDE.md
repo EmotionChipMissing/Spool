@@ -2,6 +2,8 @@
 
 [Download the latest signed APK](https://github.com/EmotionChipMissing/Spool/releases/latest/download/SpoolMoi.apk) · [Supported printers](README.md#printer-support) · [Windows guide](windows/README.md)
 
+See the [workshop guide](PROJECTS.md) for electronics labels, drawing tools, reprinting, calibration, library backups and moving editable projects between Android and Windows.
+
 ## Switch themes
 
 On **Home**, tap the moon beside the printer button to turn on dark mode. Tap the sun to return to light mode. You can also switch themes in **Templates** and **Saved**. Spool remembers your choice when you close the app.

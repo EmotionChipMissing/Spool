@@ -23,12 +23,13 @@
 
   (def font "fonts/DMSans.ttf")
   (def brand #x201c30)
-  (defn bg [s] (if s.night #x17151f #xfbfafc))
-  (defn surface [s] (if s.night #x25232f #xffffff))
+  (defn bg [s] (if s.night (if s.black #x000000 #x17151f) #xfbfafc))
+  (defn surface [s] (if s.night (if s.black #x101010 #x25232f) #xffffff))
   (defn tint [s] (if s.night #x302d3e #xefedf5))
   (defn ink [s] (if s.night #xfaf8ff #x201c2b))
   (defn weak [s] (if s.night #xbeb8cf #x676177))
-  (defn accent [s] (if s.night #xcab6ff #x6640d4))
+  (defn accent [s]
+    (v (if s.night '#(#xcab6ff #x8bdbea #xffadcb #x92deb2) '#(#x6640d4 #x006779 #xa33359 #x206643)) s.color))
   (defn danger [s] (if s.night #xffffa3 #xb8304b))
   (def palette '#(#xdce9fe #xffdfc5 #xe7ddff #xd1f0e2 #xffefb7 #xffdce9))
   (defn color [i] (v palette (mod i 6)))

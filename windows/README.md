@@ -1,4 +1,8 @@
-# Spool for Windows · 1.13.0
+# Spool for Windows · 1.14.0
+
+Open **Workshop** for resistor batches, ICs, batteries and datasheet QR codes. Use **Ctrl+K** for quick actions and **Print history** to review and reprint a label. Select **Guides** to toggle snapping, the millimeter grid and rulers. Select **Print → Calibrate printer** to set corrections for the active model and paper.
+
+Use **Export .spool** in the editor for one editable label. Open **Project files** from Home to back up your saved library or to open a project or backup from Android. Restore adds copies. Install the same custom fonts on each device.
 
 Extract the entire ZIP into a folder, then open **Spool.exe**. Keep the **web** folder beside it. The app includes the .NET runtime and uses [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). No administrator access, phone or cloud account is required.
 

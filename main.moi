@@ -13,13 +13,52 @@
   (guard (e [else (set! store #f) (Studio-update initial {.notice "Storage unavailable. Library left untouched."})])
     (set! store (files/open-root "Spool"))
     (let-values [[state origin] (files/read-snapshot store "designs.json" decode)]
-      (or state initial))))
-(defn persist [s t]
-  (if (or (not (eq? s.fa t.fa)) (not (eq? s.library t.library)) (not (eq? s.night t.night)) (not (equal? s.stock t.stock)) (not (equal? s.profile t.profile)))
-    (guard (e [else (Studio-update s {.notice "Could not save. Check free space."})])
+      (let [s (or state initial)]
+        (guard (e [else s])
+          (let-values [[draft source] (files/read-snapshot store "draft.json" json/parse)]
+            (if (and (vector? draft) (>= (vector-length draft) 3)) (update s (list :resume-draft draft)) s)))))))
+(defn persist-library [s t]
+  (if (or (not (= s.color t.color)) (not (eq? s.black t.black)) (not (eq? s.fa t.fa)) (not (eq? s.library t.library)) (not (eq? s.night t.night)) (not (equal? s.stock t.stock)) (not (equal? s.profile t.profile)))
+    (guard (e [else (Studio-update s {.op "" .notice "Could not save. Check free space."})])
       (files/write-snapshot! store "designs.json" (encode t) decode) t)
     t))
+(defn persist [s next]
+  (let [t (persist-library s next)]
+    (guard (e [else (Studio-update t {.notice "Could not save. Check free space."})])
+      ;; Only store settled layer positions. Preserve text being entered as a draft as well.
+      (let [typing (and (memq t.panel '(write fonts font-groups)) (not (equal? t.input "")))
+          was-typing (and (memq s.panel '(write fonts font-groups)) (not (equal? s.input "")))]
+        (when (and store (or (not (eq? t.dirty s.dirty)) (not (eq? typing was-typing))
+              (and typing (or (not (equal? s.input t.input)) (not (eq? s.working t.working))))
+              (and t.dirty (or (not (eq? s.doc t.doc)) (not (eq? s.series t.series))))))
+          (files/write-snapshot! store "draft.json"
+            (json/stringify (if (or t.dirty typing)
+                (vector t.doc t.pick t.series (and typing t.working) (if typing t.input "") (and typing t.target) t.dirty)
+                '#())) json/parse)))
+      t)))
+(defn exchange [s mode]
+  (guard (e [else (Studio-update s {.notice "Storage unavailable. Library left untouched."})])
+    (let [name "exchange.json"]
+      (files/write-text! store name
+        (json/stringify (vector mode s.fa s.night s.profile s.stock s.doc s.pick
+            (if (member mode '("home" "files")) (list->vector s.library) '#())
+            s.color s.black s.cutoff (list-ref starters 50) s.input (ui-name s s.doc))))
+      (update s (list :workshop-start (files/resolve store name))))))
 (defevent dispatch [s event]
+  (on :native-service [:hardware "widget" _]
+    when (and (memq s.page '(home saved templates)) (not s.dirty) (not s.panel) (equal? "" s.op))
+    => (exchange s "widget"))
+  (on :peek [d]
+    when (and (equal? "" s.op) (not s.dirty))
+    => (exchange (Studio-update s {.doc d}) "peek"))
+  (on :workshop [mode]
+    when (equal? "" s.op)
+    => (exchange s mode))
+  (on :native-service [:hardware "workshop-result" _]
+    => (guard (e [else (Studio-update s {.op "" .notice "Invalid project"})])
+         (let* [reply (json/parse (files/read-text store "exchange.json"))
+             next (persist s (update s (list :workshop-result reply)))]
+           (moi/with-effects next (moi/after :clear 4)))))
   (on :start []
     => (begin
         ;; Reserve the single shared roll texture for this app session.

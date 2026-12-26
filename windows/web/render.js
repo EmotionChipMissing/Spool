@@ -55,10 +55,11 @@ function part(c,name){
   }
 }
 function drawText(c,a,w,h){
-  const value=a[1], lines=value.split('\n');
+  const o=fx(a),value=typeset(a[1],o),lines=o[2]===1?[...value]:value.split('\n');
   const persian=/[\u0600-\u06ff]/.test(value),face=persian&&a[6]<34?34:a[6];
-  c.direction=persian?'rtl':'ltr';c.textAlign='left';c.textBaseline='alphabetic';
-  c.font=(a[7]?'bold ':'')+'100px Spool'+face+', Spool34, sans-serif';
+  const first=value.match(/\p{L}/u)?.[0]||'';
+  c.direction=o[3]===1?'ltr':o[3]===2||/[\u0600-\u06ff]/.test(first)?'rtl':'ltr';c.textAlign='left';c.textBaseline='alphabetic';
+  c.font=(a[7]?'bold ':'')+'100px '+textFace(a)+', Spool34, sans-serif';
   c.letterSpacing=(persian?0:a[13]??(face===3?5:0))+'px';
   const dim=lines.map(s=>c.measureText(s));
   const ascent=Math.max(68,...dim.map(m=>m.actualBoundingBoxAscent));
@@ -95,18 +96,20 @@ function drawLayer(c,a,scale){
   let w=turn%2?bh:bw,h=turn%2?bw:bh;
   c.translate(x+bw/2,y+bh/2);c.rotate(turn*Math.PI/2);c.translate(-w/2,-h/2);
   c.beginPath();c.rect(0,0,w,h);c.clip();c.fillStyle=c.strokeStyle='#000';
-  if(a[8]){c.fillRect(0,0,w,h);c.fillStyle=c.strokeStyle='#fff';}
+  if(a[8]){if(kind!=="text"||fx(a)[2]<2)c.fillRect(0,0,w,h);c.fillStyle=c.strokeStyle='#fff';}
   if(kind==='picture'||a[12]){
     const img=images.get(a[12]?'nidec':value);
     if(!img)throw Error('Image unavailable. Reinsert it before printing.');
+    if(kind==='picture'&&!a[12]&&photoEdited(fx(a)))return photo(c,img,fx(a),w,h);
     const crop=a[12]||[0,0,img.width,img.height], k=Math.min(w/crop[2],h/crop[3]);
     const dw=crop[2]*k,dh=crop[3]*k;
     c.imageSmoothingEnabled=!a[12];c.drawImage(img,...crop,(w-dw)/2,(h-dh)/2,dw,dh);
-  }else if(kind==='text')drawText(c,a,w,h);
+  }else if(kind==='text')fx(a)[2]>=2?bentText(c,a,w,h):drawText(c,a,w,h);
   else if(kind==='qr'||kind==='barcode'){
     c.scale(1/scale,1/scale);
     drawCode(c,a,Math.round(w*scale),Math.round(h*scale));
-  }else if(kind==='symbol'||kind==='art'||catalog.parts[value]){
+  }else if(!['symbol','art','shape'].includes(kind))advancedLayer(c,a,w,h);
+  else if(kind==='symbol'||kind==='art'||catalog.parts[value]){
     if(kind==='shape')c.scale(w/100,h/100);
     else {let side=Math.min(w,h);c.translate((w-side)/2,(h-side)/2);c.scale(side/100,side/100);}
     part(c,value);
@@ -123,6 +126,7 @@ function drawDocument(c,d,scale,strict=false){
   if(d[3]){c.beginPath();c.arc(d[1]*4,d[2]*4,d[1]*4,0,Math.PI*2);c.clip();}
   let issue='';
   for(const a of d[4]){
+    if(invisible(a))continue;
     c.save();
     try {drawLayer(c,a,scale);}
     catch(e){issue=e.message||String(e);if(strict)throw Error(issue);}
@@ -162,6 +166,8 @@ function proof(d,m,settings,stock=d,enlarge=false){
   if(settings.flip){c.translate(width,height);c.rotate(Math.PI);}
   const scale=Math.min(pixels(d[1])/(8*d[1]),width/(8*d[1]),height/(8*d[2]));
   c.translate(Math.round((width-d[1]*8*scale)/2),Math.round((height-d[2]*8*scale)/2));
+  const cal=calibration(m,stock);
+  if(!settings.testCard)c.translate(Math.round(cal.x*scale),Math.round(cal.y*scale));
   drawDocument(c,d,scale,true);
   const img=c.getImageData(0,0,width,height),p=img.data;
   const bits=new Uint8Array(width/8*height);
@@ -193,14 +199,14 @@ function proof(d,m,settings,stock=d,enlarge=false){
 function batchRows(d,field,input,numbering){
   const values=input.split(/[\n\r,;،؛\t]/).map(s=>s.trim()).filter(Boolean);
   if(!values.length||values.length>100)throw Error(t('Enter 1–100 values.'));
-  let bin=d[4].findIndex((a,i)=>i!==field&&a[0]==='text'&&/^(BIN  )?[A-Z]\d\d$/.test(a[1]));
+  let bin=d[4].findIndex((a,i)=>i!==field&&!invisible(a)&&!locked(a)&&a[0]==='text'&&/^(BIN  )?[A-Z]\d{2,5}$/.test(a[1]));
   return values.map((value,index)=>{
     if([...value].length>128)throw Error(t('Use up to 128 characters per value.'));
     let copy=clone(d),layers=copy[4];layers[field][1]=value;layers[field][12]=false;
     if(bin>=0&&numbering){
-      const initial=layers[bin][1],next=initial.slice(0,-2)+String(+initial.slice(-2)+index).padStart(2,'0');
+      const initial=layers[bin][1],next=initial.replace(/\d+$/,s=>String(+s+index).padStart(s.length,'0'));
       layers.forEach((a,i)=>{
-        if(i===bin||(i!==field&&a[0]==='barcode'&&a[1]===initial)){a[1]=next;a[12]=false;}
+        if(!locked(a)&&(i===bin||(i!==field&&a[0]==='barcode'&&a[1]===initial))){a[1]=next;a[12]=false;}
       });
     }
     return copy;

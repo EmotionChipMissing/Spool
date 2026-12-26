@@ -106,7 +106,7 @@ function setProfile(){
   else home(page,group,batchStart);
 }
 function defaultField(d,index){
-  const choices=d[4].map((a,i)=>i).filter(i=>editable(d[4][i]));
+  const choices=d[4].map((a,i)=>i).filter(i=>editable(d[4][i])&&!invisible(d[4][i])&&!locked(d[4][i]));
   if(choices.includes(index))return index;
   const texts=choices.filter(i=>d[4][i][0]==='text');
   return texts.sort((i,j)=>d[4][j][5]-d[4][i][5])[0]??choices[0]??-1;
@@ -117,7 +117,7 @@ function printDialog(batch=false){
   const idx=defaultField(doc,selected);
   if(idx<0)batch=false;
   batchIndex=0;rows=[];
-  const opts=doc[4].map((a,i)=>editable(a)?`<option value="${i}" ${idx===i?'selected':''}>${esc(nameOf(a))}</option>`:'').join('');
+  const opts=doc[4].map((a,i)=>editable(a)&&!invisible(a)&&!locked(a)?`<option value="${i}" ${idx===i?'selected':''}>${esc(nameOf(a))}</option>`:'').join('');
   show('Print preview',`<div class="preview">
     <div class="stack">
       <div class="proofArea" id="proof"></div>
@@ -137,7 +137,7 @@ function printDialog(batch=false){
         <div id="numberGroup">${check('number','Number bins',true)}</div>
       </div>
       <div id="singlePanel" ${batch?'hidden':''}>${field('Copies',inputNumber('copies',1,1,20))}</div>
-      ${loadedPaper()}
+      ${loadedPaper()}${button('calibrate','Calibrate printer','maximize-2','link')}
       <div class="hint">${specText(profile())}</div>
       ${targetChoices()}
       <small>${t('Use a compatible thermal printer only.')}</small>
@@ -149,6 +149,7 @@ function printDialog(batch=false){
   for(const id of ['field','values','number','copies','darkness','dither','flip']){
     el(id).oninput=()=>{if(['field','values'].includes(id))batchIndex=0;refreshProof();};
   }
+  el('stockPanel').dataset.cal='';
   refreshProof();refreshTargets().catch(report);
   if(batch)el('values').focus();
 }
@@ -164,13 +165,18 @@ function refreshProof(){
   el('stockHeight').disabled=el('stockRound').checked;
   if(el('stockRound').checked)el('stockHeight').value=el('stockWidth').value;
   const stock=printStock();
+  const slot=calKey(profile(),stock);
+  if(!testSheet&&el('stockPanel').dataset.cal!==slot){
+   el('stockPanel').dataset.cal=slot;
+   const val=calibration(profile(),stock).dark;if(val)el('darkness').value=val;
+  }
   el('stockSize').textContent=dimensions(stock);
   let issue='';
   prefsPrint.darkness=+el('darkness').value;prefsPrint.flip=el('flip').checked;prefsPrint.dither=el('dither').checked;
   el('cutoff').textContent=prefsPrint.darkness;
   rows=[];presentProof=null;
   const f=+el('field').value;
-  el('numberGroup').hidden=!doc[4].some((a,i)=>i!==f&&a[0]==='text'&&/^(BIN  )?[A-Z]\d\d$/.test(a[1]));
+  el('numberGroup').hidden=!doc[4].some((a,i)=>i!==f&&a[0]==='text'&&/^(BIN  )?[A-Z]\d{2,5}$/.test(a[1]));
   try{
     if(multi)rows=batchRows(doc,f,el('values').value,el('number').checked);
     else {
@@ -233,16 +239,16 @@ async function send(){
   if(printing||el('send').disabled)return;
   const target=pickTarget();
   if(target.model&&target.model!==current)throw Error(t('Wrong printer model'));
-  const jobs=jobsFor(rows);printCount=jobs.length;dest=target;printing=true;
-  show('Printing',`<h3 id="progress">${t('Connecting…')}</h3><p>${esc(target.kind)} · ${esc(target.name)}</p>${button('stop','Stop after this label','x','btn')}`);
+  const run=runDetails();sentSoFar=0;const jobs=jobsFor(rows);printCount=jobs.length;dest=target;printing=true;
+  show('Printing',`<div class="printerMotion"><section></section></div><h3 id="progress">${t('Connecting…')}</h3><p>${esc(target.kind)} · ${esc(target.name)}</p>${button('stop','Stop after this label','x','btn')}`);
   $('[data-act="close"]').disabled=true;
   try{
     const n=await host('print',{model:current,target:target.key,name:target.name,jobs});
-    const label=transferLabel(target);
+    sentSoFar=n;const label=transferLabel(target);
     show('Print',`<h2>${t(n<jobs.length?'Stopped':label)} · ${n} / ${jobs.length}</h2><p>${esc(target.kind)} · ${esc(target.name)}</p><p>${t('Check the paper before printing again.')}</p>${button('close','Done','check','primary')}`);
   }catch(e){
     show('Print',`<p class="alert">${esc(e.message)}</p>${button('close','Close','','btn')}`);
-  }finally{printing=false;}
+  }finally{printing=false;run.values=run.values.split("\n").slice(0,sentSoFar).join("\n");await rememberRun(sentSoFar,run);testSheet=false;}
 }
 Object.assign(actions,{
   checkConnection,printer:printerDialog,model:id=>{picked=id;renderModels();},refreshTargets,applyModel:setProfile,

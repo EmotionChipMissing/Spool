@@ -1,30 +1,30 @@
 (library (app model)
   (export
-    Studio-fa tr persian? fa-face? ui-name
-    Studio-iran-sans iran-id offer-iran? Studio-font-query Studio-font-style
-    font-styles visible-fonts face-at Studio-series Studio-series-page
-    Studio-field Studio-numbering batch? job-count queue-data
-    symbols symbol-groups visible-symbols starter-index Studio-symbol-search
-    Studio-symbol-group Studio-symbol-page Studio-replacing profiles Studio-profile
-    phomemo-profiles pairing-profile meva? pocket? continuous?
-    max-width head-width print-dots size-error size-limits
-    finishes finish-name finish-of with-finish valid-size?
-    likely? initial update Studio-update Studio-page
-    Studio-batch Studio-origin Studio-panel Studio-stock Studio-draft
-    Studio-doc Studio-pick Studio-reference align-position Studio-past
-    Studio-future Studio-dirty Studio-zoom Studio-library Studio-night
-    Studio-wave Studio-query Studio-category Studio-input Studio-working
-    Studio-target Studio-saved-template Studio-copies Studio-cutoff Studio-dither
-    Studio-flip Studio-enlarge Studio-fed Studio-amount Studio-address
-    Studio-previous Studio-printer-name Studio-last-name Studio-reply Studio-show-all
-    Studio-pending Studio-confirmed Studio-devices Studio-scanning Studio-op
-    Studio-sent Studio-progress Studio-unread Studio-release Studio-request
-    Studio-notice Studio-validation Studio-legibility Studio-loaded Studio-connected-from
-    v change mk size-title dimension-lines
-    size-number layers current design-stock scale-design
-    proof-config display-config visible size-options category-list
-    layer-title editable? label-types starters encode
-    decode limit)
+    Studio-color Studio-black Studio-guide-token Studio-fa tr
+    persian? fa-face? ui-name Studio-iran-sans iran-id
+    offer-iran? Studio-font-query Studio-font-style font-styles visible-fonts
+    face-at Studio-series Studio-series-page Studio-field Studio-numbering
+    batch? job-count queue-data symbols symbol-groups
+    visible-symbols starter-index Studio-symbol-search Studio-symbol-group Studio-symbol-page
+    Studio-replacing profiles Studio-profile phomemo-profiles pairing-profile
+    meva? pocket? continuous? max-width head-width
+    print-dots size-error size-limits finishes finish-name
+    finish-of with-finish valid-size? likely? initial
+    update Studio-update Studio-page Studio-batch Studio-origin
+    Studio-panel Studio-stock Studio-draft Studio-doc Studio-pick
+    Studio-reference align-position Studio-past Studio-future Studio-dirty
+    Studio-zoom Studio-library Studio-night Studio-wave Studio-query
+    Studio-category Studio-input Studio-working Studio-target Studio-saved-template
+    Studio-copies Studio-cutoff Studio-dither Studio-flip Studio-enlarge
+    Studio-fed Studio-amount Studio-address Studio-previous Studio-printer-name
+    Studio-last-name Studio-reply Studio-show-all Studio-pending Studio-confirmed
+    Studio-devices Studio-scanning Studio-op Studio-sent Studio-progress
+    Studio-unread Studio-release Studio-request Studio-notice Studio-validation
+    Studio-legibility Studio-loaded Studio-connected-from v change
+    mk size-title dimension-lines size-number layers
+    current design-stock scale-design proof-config display-config
+    visible size-options category-list layer-title editable?
+    label-types starters encode decode limit)
   (import
     moi/json
     (open app/persian)
@@ -91,6 +91,7 @@
   (defn editable? [item] (and item (member (v item 0) '("text" "barcode" "qr" "symbol" "art"))))
   (defn layer-title [a]
     (case (string->symbol (v a 0))
+      [(ink) "Freehand"] [(border) "Border"] [(table) "Table"] [(arrow) "Arrow"] [(dimension) "Dimension"]
       [(picture) (if (equal? (v a 1) "nidec") "Original artwork" "Image")]
       [(qr) "QR code"] [(barcode) "Barcode"]
       [else (list->string (map (fn [c] (if (char-whitespace? c) #\space c)) (string->list (v a 1))))]))
@@ -112,6 +113,10 @@
 
   (defstruct Studio {
     .page :home
+    .color 0
+    .black #f
+    .guide-token 0
+    .travel-token 0
     .profile "M220"
     .batch 0
     .origin :home
@@ -199,7 +204,7 @@
   (def initial (Studio-new {}))
   (defn current [s] (and (>= s.pick 0) (< s.pick (vector-length (v s.doc 4))) (v (v s.doc 4) s.pick)))
   (defn display-config [s d mode index]
-    (vector mode d index s.night s.cutoff s.dither s.flip (if (equal? mode "proof") s.fed 0) (and (equal? mode "edit") s.zoom) s.profile))
+    (vector mode d index s.night s.cutoff s.dither s.flip (if (equal? mode "proof") s.fed 0) (and (equal? mode "edit") s.zoom) s.profile s.stock #f s.guide-token s.travel-token))
   ;; Fit within the printer dots first, then position on the physical backing.
   (defn base-proof [s]
     (let* [area (change s.stock 1 (- (v s.stock 1) s.fed))
@@ -246,7 +251,10 @@
                 .series-page 0 .panel #f .copies 1 .validation "" .notice ""})
             err (queue-error next)]
           (if err (tell s err) next)))))
-  (defn encode [s] (json/stringify (vector 3 s.night s.stock (list->vector s.library) s.profile s.fa)))
+  (defn encode [s]
+    (json/stringify (if (or s.black (> s.color 0))
+        (vector 4 s.night s.stock (list->vector s.library) s.profile s.fa s.color s.black)
+        (vector 3 s.night s.stock (list->vector s.library) s.profile s.fa))))
   ;; Keep designs from the unreleased width-based preview. No device is
   ;; connected on restore. Meva reconnections require model confirmation.
   (defn saved-profile [id]
@@ -255,11 +263,15 @@
     (let [value (json/parse text)]
       (unless (and (or (and (= (vector-length value) 4) (= (v value 0) 1))
             (and (= (vector-length value) 5) (= (v value 0) 2) (member (saved-profile (v value 4)) profiles))
+            (and (= (vector-length value) 8) (= (v value 0) 4) (member (saved-profile (v value 4)) profiles)
+              (boolean? (v value 5)) (memv (v value 6) '(0 1 2 3)) (boolean? (v value 7)))
             (and (= (vector-length value) 6) (= (v value 0) 3) (member (saved-profile (v value 4)) profiles)
               (boolean? (v value 5)))) (vector? (v value 3)))
         (error 'decode "Unknown Spool library version"))
       (Studio-update initial {.night (v value 1) .stock (v value 2) .library (vector->list (v value 3))
-          .fa (and (= (v value 0) 3) (v value 5))
+          .fa (and (>= (v value 0) 3) (v value 5))
+          .color (if (= (v value 0) 4) (v value 6) 0)
+          .black (and (= (v value 0) 4) (v value 7))
           .profile (if (>= (v value 0) 2) (saved-profile (v value 4)) "M220")})))
   (defn category-list [s]
     (if (eq? s.page :saved) '("All" "Labels" "Templates") '("All" "Electronics" "RF & Comms" "General" "Gothic" "Mine" "Workshop" "Kitchen" "Home" "Business")))
@@ -354,8 +366,11 @@
       (tell s "This label is full. Shorten text or remove a layer.")
       (Studio-update s {.doc d .pick pick .series '#() .series-page 0 .past (cons (cons s.doc s.pick)
             (list-head s.past (min 79 (length s.past)))) .future '() .dirty #t .panel #f .validation ""})))
+  (defn fixed? [a]
+    (and a (> (vector-length a) 14) (or (> (v (v a 14) 0) 0) (> (v (v a 14) 1) 0))))
   (defn replace-layer [s a]
-    (record-change s (change s.doc 4 (change (v s.doc 4) s.pick (fit s.doc a))) s.pick))
+    (if (fixed? (current s)) (tell s "Unlock or show this layer in Tools.")
+      (record-change s (change s.doc 4 (change (v s.doc 4) s.pick (fit s.doc a))) s.pick)))
   ;; Align the selected box in physical label dots. Rotation already swaps
   ;; width and height. Never change type justification, size or other layers.
   (defn align-axis [d a ref axis side]
@@ -410,6 +425,7 @@
   (defn edit-layer [s]
     (let [a (current s)]
       (cond
+        (when (fixed? a) => (tell s "Unlock or show this layer in Tools."))
         (when (and a (equal? (v a 0) "symbol")) => (choose-symbol s #t))
         (when (and a (equal? (v a 0) "art")) => (Studio-update s {.panel :art .replacing #t}))
         (when (editable? a) => (Studio-update s {.panel :write .working a .input (v a 1) .target #t}))
@@ -521,6 +537,7 @@
       [(move) (let* [pos (json/parse data) t (Studio-update s {.pick (v pos 0)})]
           (replace-layer t (change (current t) 2 (v pos 1) 3 (v pos 2) 4 (v pos 3) 5 (v pos 4))))]
       [(fault error) (tell s data)]
+      [(cal-dark) (if (eq? s.page :preview) (Studio-update s {.cutoff (string->number data)}) s)]
       [(validation) (Studio-update s {.validation data})]
       [(legibility) (Studio-update s {.legibility data})]
       [else s]))
@@ -617,7 +634,7 @@
            (Studio-update s {.input value .working (if fallback (change s.working 6 34) s.working)})))
     (else => s))
   (defn history-doc [s d] (change d 0 (v s.doc 0) 5 (v s.doc 5) 7 (v s.doc 7) 8 (v s.doc 8)))
-  (defn restore-entry [s entry past future] (let [d (history-doc s (car entry))] (Studio-update s {.doc d .pick (cdr entry) .series '#() .series-page 0 .past past .future future .dirty #t})))
+  (defn restore-entry [s entry past future] (let [d (history-doc s (car entry))] (Studio-update s {.doc d .pick (cdr entry) .series '#() .series-page 0 .past past .future future .dirty #t .travel-token (+ 1 s.travel-token)})))
   (defn travel [s undoing]
     (let [here (cons s.doc s.pick)]
       (cond
@@ -662,7 +679,8 @@
       when (and (eq? s.panel :fonts) (integer? id) (<= 0 id)
              (or (< id (vector-length typefaces)) (and (= id iran-id) s.iran-sans))
              (or (not (persian? s.input)) (fa-face? (face-at id))))
-      => (Studio-update s {.panel :write .working (change s.working 6 id)}))
+      => (let [a (change s.working 6 id)]
+           (Studio-update s {.panel :write .working (if (> (vector-length a) 14) (change a 14 (change (v a 14) 13 "")) a)})))
     (on :style [i value]
       when (or (not (= i 6)) (and (integer? value) (<= 0 value) (< value (vector-length typefaces))))
       => (Studio-update s {.working (change s.working i value)}))
@@ -694,12 +712,18 @@
       when (current s)
       => (let [a (current s)] (add-layer s (change a 2 (+ 8 (v a 2)) 3 (+ 8 (v a 3))))))
     (on :delete []
+      when (fixed? (current s))
+      => (tell s "Unlock or show this layer in Tools."))
+    (on :delete []
       when (current s)
       => (record-change s (change s.doc 4 (list->vector (remq (current s) (layers s.doc)))) -1))
     (on :rotate []
       when (current s)
       => (let* [a (current s) w (v a 4) h (v a 5) shift (/ (- w h) 2)]
            (replace-layer s (change a 2 (+ (v a 2) shift) 3 (- (v a 3) shift) 4 h 5 w 11 (mod (+ 1 (v a 11)) 4)))))
+    (on :order [i j]
+      when (fixed? (v (v s.doc 4) i))
+      => (tell s "Unlock or show this layer in Tools."))
     (on :order [i j]
       => (let* [ls (v s.doc 4) out (record-change s (change s.doc 4 (change ls i (v ls j) j (v ls i))) j)]
            (Studio-update out {.panel :layers})))
@@ -708,7 +732,47 @@
     (on :redo []
       => (travel s #f))
     (else => (handle-library s event)))
+  (defn workshop-result [state payload]
+    (let* [s (Studio-update state {.op "" .guide-token (+ 1 state.guide-token)})
+        kind (string->symbol (v payload 0)) value (v payload 1)]
+      (case kind
+        [(font)
+          (let* [a s.working
+              ext (if (> (vector-length a) 14) a
+                (list->vector (append (vector->list a) (if (= (vector-length a) 13) '(0) '())
+                    (list '#(0 0 0 0 0 3 3 3 0 0 0 100 100 "" 0 0 0 0 180)))))]
+            (Studio-update s {.panel :write .working (change ext 6 0 12 #f 14 (change (v ext 14) 13 value))}))]
+        [(layers) (record-change s (change s.doc 4 value) (v payload 2))]
+        [(appearance) (Studio-update s {.color value .black (v payload 2)})]
+        [(calibration) (Studio-update s {.cutoff value .notice "Calibration saved"})]
+        [(library)
+          (Studio-update (nav s :saved) {.library (append (map (fn [d] (change d 7 (uid))) (vector->list value)) s.library) .notice "Restored as copies"})]
+        [(design) (Studio-update (editor s value) {.dirty #t})]
+        [(reprint)
+          (let* [config (v value 0) d (v config 1)
+              next (Studio-update (editor s d) {.stock (design-stock d) .page :preview .fed 0
+                  .copies (if (= (vector-length value) 3) 1 (v value 1)) .sent #f
+                  .series (if (= (vector-length value) 3) (v value 2) '#())
+                  .cutoff (v config 4) .dither (v config 5) .flip (v config 6) .enlarge #f})]
+            (if (or (> (v config 7) 0) (not (equal? s.profile (v config 9))))
+              (tell (editor s d) "Review paper and printer before reprinting.") next))]
+        [(resistors)
+          (let* [next (Studio-update (editor s value) {.dirty #t .pick 5 .page :preview .sent #f .field 5
+                  .series (v payload 2) .copies 1 .numbering #t})]
+            (if (queue-error next) (tell s (queue-error next)) next))]
+        [else s])))
   (defevent reduce-event [s event]
+    (on :resume-draft [draft]
+      when (and (>= (vector-length draft) 7) (v draft 3))
+      => (Studio-update (editor s (v draft 0)) {.dirty (v draft 6) .pick (v draft 1) .series (v draft 2)
+             .working (v draft 3) .target (v draft 5) .input (v draft 4) .panel :write .notice "Draft recovered"}))
+    (on :resume-draft [draft]
+      => (Studio-update (editor s (v draft 0)) {.dirty #t .pick (v draft 1) .series (v draft 2)
+             .notice "Draft recovered"}))
+    (on :workshop-start [path]
+      => (request s "workshop" path))
+    (on :workshop-result [info]
+      => (workshop-result s info))
     (on :series []
       when (and (eq? s.page :preview) (equal? "" s.op))
       => (series-start s))

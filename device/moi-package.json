@@ -1,6 +1,6 @@
 {
   "name": "spool-device",
-  "version": "1.10.5",
+  "version": "1.14.5",
   "native": {
     "abi": 2,
     "sdk": {
@@ -21,7 +21,13 @@
           "android/java/studio/spool/device/GitHubRelease.java",
           "android/java/studio/spool/device/Updates.java",
           "android/java/studio/spool/device/IranSans.java",
-          "android/java/studio/spool/device/FontCatalog.java"
+          "android/java/studio/spool/device/FontCatalog.java",
+          "android/java/studio/spool/device/Artwork.java",
+          "android/java/studio/spool/device/Projects.java",
+          "android/java/studio/spool/device/Studio.java",
+          "android/java/studio/spool/device/RecentWidget.java",
+          "android/res/xml/spool_device_recent.xml",
+          "android/res/layout/spool_device_card.xml"
         ]
       },
       "android-x86_64": {
@@ -37,7 +43,13 @@
           "android/java/studio/spool/device/GitHubRelease.java",
           "android/java/studio/spool/device/Updates.java",
           "android/java/studio/spool/device/IranSans.java",
-          "android/java/studio/spool/device/FontCatalog.java"
+          "android/java/studio/spool/device/FontCatalog.java",
+          "android/java/studio/spool/device/Artwork.java",
+          "android/java/studio/spool/device/Projects.java",
+          "android/java/studio/spool/device/Studio.java",
+          "android/java/studio/spool/device/RecentWidget.java",
+          "android/res/xml/spool_device_recent.xml",
+          "android/res/layout/spool_device_card.xml"
         ]
       }
     },

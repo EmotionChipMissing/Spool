@@ -27,7 +27,7 @@ try {
     if (!$env:MOI_KEYSTORE -or !$env:MOI_KEY_ALIAS -or !$env:MOI_STORE_PASSWORD) {
         throw 'Set the Moi signing environment variables described in BUILDING.md or use the debug build command.'
     }
-    & $cli build . --target arm64-v8a --release
+    & "$PSScriptRoot/widget-build.ps1" -Release
     if ($LASTEXITCODE) {throw 'Android build failed.'}
     $config = Get-Content 'moi.json' -Raw | ConvertFrom-Json
     $dir = Join-Path $env:MOI_SOURCE "build/release/$($config.id)"

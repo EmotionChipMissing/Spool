@@ -1,6 +1,6 @@
 # Build Spool for Android
 
-This source snapshot matches the public **Spool 1.12.2** app (`studio.spool.moi`, version code 22). The [user guide](GUIDE.md) covers pairing, paper sizes and printing. The public build includes 44 fonts, 145 templates and 144 reusable symbols.
+This source builds **Spool 1.14.0** (`studio.spool.moi`, version code 23). The [user guide](GUIDE.md) covers pairing, paper sizes and printing. The public build includes 44 fonts, 145 templates and 144 reusable symbols.
 
 ### Building the Windows app
 
@@ -18,7 +18,7 @@ $moi = Join-Path $env:MOI_SOURCE 'moi.cmd'
 & $moi setup --target arm64-v8a
 & $moi doctor --target arm64-v8a
 & $moi deps . --target arm64-v8a
-& $moi build . --target arm64-v8a
+./tool/widget-build.ps1
 ```
 
 The first build needs internet access to download tools and dependencies. The CLI reports the path to the development APK. All fonts, stock textures, template thumbnails and symbol paths are already included. See [Moi’s build instructions](https://github.com/moi-meta/moi/blob/v2.4.0/docs/projects.md#building-from-source) for other host setups.

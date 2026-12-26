@@ -8,7 +8,10 @@
   (def v vector-ref)
   (defn field-indices [d]
     (let [items (v d 4)]
-      (filter (fn [i] (member (v (v items i) 0) '("text" "barcode" "qr")))
+      (filter (fn [i]
+          (let [a (v items i)]
+            (and (or (< (vector-length a) 15) (and (= (v (v a 14) 0) 0) (= (v (v a 14) 1) 0)))
+              (member (v a 0) '("text" "barcode" "qr")))))
         (iota (vector-length items)))))
   (defn default-field [d selected]
     (let* [ls (v d 4) ids (field-indices d)

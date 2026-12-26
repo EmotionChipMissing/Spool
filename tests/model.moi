@@ -604,3 +604,42 @@
     (expect rejected.doc => d)
     (expect rejected.past => '())
     (expect (current moved) => shifted)))
+
+(test "Workshop preview, draft and reprint preserve the label"
+  (let* [d (list-ref starters 50) rows '#(#(5 #("1 kΩ" "10 kΩ")) #(1 #("A01" "A02")))
+      next (update initial (list :workshop-result (vector "resistors" d rows)))
+      restored (update initial (list :resume-draft (vector d 5 rows)))
+      reprint (update initial (list :workshop-result (vector "reprint" (queue-data next) 0)))]
+    (expect next.page => :preview)
+    (expect (job-count restored) => 2)
+    (expect (job-count reprint) => 2)
+    (expect restored.dirty => #t)
+    (expect restored.doc => d)
+    (expect reprint.op => "")))
+(test "Custom face from the font picker and interrupted text entry"
+  (let* [enter (run initial '(quick "text") '(input "Mixed 10kΩ") '(fonts))
+      picked (update enter (list :workshop-result (vector "font" (make-string 64 #\a) 0)))
+      reopened (update initial (list :resume-draft (vector picked.doc -1 '#() picked.working picked.input #f #f)))
+      accepted (update reopened '(write))
+      face (v (v (current accepted) 14) 13)]
+    (expect reopened.panel => :write)
+    (expect reopened.input => "Mixed 10kΩ")
+    (expect (string-length face) => 64)))
+(test "Workshop additions can be undone and locked layers cannot be nudged or deleted"
+  (let* [d (list-ref starters 50) items (v d 4)
+      frozen (list->vector (append (vector->list (v items 5)) (list '#(1 0 0 0 0 3 3 3 0 0 0 100 100 "" 0 0 0 0 180))))
+      start (opened 50)
+      lock (update start (list :workshop-result (vector "layers" (change items 5 frozen) 5)))
+      move (run lock '(adjust 2 3) '(delete))
+      undo (update move '(undo))]
+    (expect (current move) => frozen)
+    (expect undo.doc => start.doc)))
+(test "Library restore gives each copy an independent identity"
+  (let* [d (list-ref starters 50)
+      s (update initial (list :workshop-result (vector "library" (vector d d) 0)))
+      t (update s (list :workshop-result (vector "appearance" 2 #t)))
+      u (decode (encode t))]
+    (expect (= 2 (length u.library)) => #t)
+    (expect (equal? (v (car u.library) 7) (v (cadr u.library) 7)) => #f)
+    (expect u.color => 2)
+    (expect u.black => #t)))

@@ -59,7 +59,7 @@ sealed class Studio:Form
             if(Program.Test||allowExit)return;
             if(updating){e.Cancel=true;return;}
             if(active!=null){e.Cancel=true;MessageBox.Show(this,"Wait for the current label to finish or stop the batch.","Spool");}
-            else if(modified && MessageBox.Show(this,"Discard your unsaved edits?","Spool",MessageBoxButtons.YesNo,
+            else if(modified && MessageBox.Show(this,"Close Spool and keep your draft for next time?","Spool",MessageBoxButtons.YesNo,
                     MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)e.Cancel=true;
         };
     }
@@ -166,6 +166,19 @@ sealed class Studio:Form
                     catch(Exception ex){throw new IOException($"Completed transfers {sent} / {batch.Count}. {ex.Message} Check the printer before retrying.");}
                     finally { active.Dispose();active=null; }
                     Reply(sent);break;
+                case "project":{
+                    var data=msg.GetProperty("data").GetString()??"";
+                    if(System.Text.Encoding.UTF8.GetByteCount(data)>67108864||!data.StartsWith("[\"Spool\",1,"))throw new InvalidDataException("Invalid Spool file");
+                    if(Program.Test){File.WriteAllText(Path.Combine(Program.Checks,"proof.spool"),data); Reply(true);break;}
+                    using var save=new SaveFileDialog{Filter="Spool project or library|*.spool",DefaultExt="spool",FileName=msg.GetProperty("all").GetBoolean()?"Spool-library.spool":"Label.spool"};
+                    if(save.ShowDialog(this)!=DialogResult.OK){Reply(false);break;}
+                    var path=save.FileName;
+                    if(!Path.GetExtension(path).Equals(".spool",StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("Choose a .spool file");
+                    var temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+                    try{await File.WriteAllTextAsync(temp,data);File.Move(temp,path,true);}
+                    finally{File.Delete(temp);}
+                    Reply(true);break;
+                }
                 case "png":
                     var bytes=msg.GetProperty("data").GetBytesFromBase64();
                     if(bytes.Length>8*1024*1024||!bytes.AsSpan().StartsWith(new byte[]{137,80,78,71,13,10,26,10}))throw new InvalidDataException("Invalid PNG.");
