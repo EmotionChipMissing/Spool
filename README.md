@@ -8,7 +8,7 @@
 
 **Design labels offline on Android and Windows. Print one label or a batch of up to 100.**
 
-[**Android · Signed APK**](https://github.com/EmotionChipMissing/Spool/releases/latest/download/SpoolMoi.apk)　·　[**Windows x64 · ZIP**](https://github.com/EmotionChipMissing/Spool/releases/latest/download/Spool-Windows-x64.zip)
+[**Android · Signed APK**](https://github.com/EmotionChipMissing/Spool/releases/latest/download/SpoolMoi.apk)　·　[**Windows x64 · ZIP**](https://github.com/EmotionChipMissing/Spool/releases/latest/download/Spool-Windows-x64-signed.zip)
 
 [Printer support](#printer-support) · [Android guide](GUIDE.md) · [Windows guide](windows/README.md) · [Source and MIT license](#source-and-license)
 
@@ -69,7 +69,7 @@ Choose your model under **Printer**. Spool sets the print width and checks the p
 
 ### Windows x64
 
-[Download the Windows ZIP](https://github.com/EmotionChipMissing/Spool/releases/latest/download/Spool-Windows-x64.zip), extract the whole **Spool** folder and run **Spool.exe**. Keep the **web** folder beside it. The Windows build is unsigned and needs the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). To update, close Spool and extract the new version into a fresh folder. Saved designs stay in your Windows profile.
+[Download the Windows ZIP](https://github.com/EmotionChipMissing/Spool/releases/latest/download/Spool-Windows-x64-signed.zip), extract the whole **Spool** folder and run **Spool.exe**. Keep the **web** folder beside it. The executable is self-signed by **EmotionChipMissing**. Windows may show an unknown publisher warning. [Verify the ZIP with GitHub](windows/signing/README.md) before extracting it. Leave your Windows trust settings unchanged. Spool needs the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). To update, close Spool and extract the new version into a fresh folder. Saved designs stay in your Windows profile.
 
 ### Android 8.0 or later · ARM64
 

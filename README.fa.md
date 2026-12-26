@@ -8,7 +8,7 @@
 
 **در اندروید و ویندوز، بدون نیاز به اینترنت برچسب طراحی کنید و از یک تا ۱۰۰ برچسب را یکجا چاپ کنید.**
 
-[**اندروید · فایل نصب امضاشده**](https://github.com/EmotionChipMissing/Spool/releases/latest/download/SpoolMoi.apk)　·　[**ویندوز ۶۴ بیتی · فایل ZIP**](https://github.com/EmotionChipMissing/Spool/releases/latest/download/Spool-Windows-x64.zip)
+[**اندروید · فایل نصب امضاشده**](https://github.com/EmotionChipMissing/Spool/releases/latest/download/SpoolMoi.apk)　·　[**ویندوز ۶۴ بیتی · فایل ZIP**](https://github.com/EmotionChipMissing/Spool/releases/latest/download/Spool-Windows-x64-signed.zip)
 
 [چاپگرهای سازگار](#چاپگرهای-سازگار) · [راهنمای اندروید](GUIDE.md) · [راهنمای ویندوز](windows/README.md) · [کد منبع و مجوز](#کد-منبع-و-مجوز)
 
@@ -81,7 +81,7 @@
 
 ### ویندوز ۶۴ بیتی
 
-[فایل ZIP ویندوز](https://github.com/EmotionChipMissing/Spool/releases/latest/download/Spool-Windows-x64.zip) را دانلود کنید. کل پوشهٔ **Spool** را از حالت فشرده خارج و **Spool.exe** را اجرا کنید. پوشهٔ **web** باید کنار فایل اجرایی بماند. نسخهٔ ویندوز امضای دیجیتال ندارد و به [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) نیاز دارد. برای به‌روزرسانی، برنامه را ببندید و نسخهٔ جدید را در پوشه‌ای تازه استخراج کنید. طرح‌های ذخیره‌شده در حساب کاربری ویندوز باقی می‌مانند.
+[فایل ZIP ویندوز](https://github.com/EmotionChipMissing/Spool/releases/latest/download/Spool-Windows-x64-signed.zip) را دانلود کنید. کل پوشهٔ **Spool** را از حالت فشرده خارج و **Spool.exe** را اجرا کنید. پوشهٔ **web** باید کنار فایل اجرایی بماند. فایل اجرایی با گواهی خودامضای **EmotionChipMissing** امضا شده است. ممکن است ویندوز ناشر را ناشناس نشان دهد. پیش از استخراج، [اصالت فایل ZIP را با گیت‌هاب بررسی کنید](windows/signing/README.md). نیازی به نصب گواهی نیست. اسپول به [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) نیاز دارد. برای به‌روزرسانی، برنامه را ببندید و نسخهٔ جدید را در پوشه‌ای تازه استخراج کنید. طرح‌های ذخیره‌شده در حساب کاربری ویندوز باقی می‌مانند.
 
 ### اندروید ۸ به بالا با پردازندهٔ ARM64
 
