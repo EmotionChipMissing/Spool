@@ -1,0 +1,118 @@
+name: Windows signing
+run-name: ${{ inputs.signature && 'Verify signature and attest Windows package' || 'Build Windows signing candidate' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      signature:
+        description: Public SignTool response for this commit. Leave empty to build the candidate.
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == 'EmotionChipMissing/Spool' && github.ref == 'refs/heads/main' && github.actor == 'EmotionChipMissing'
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_GENERATE_ASPNET_CERTIFICATE: 'false'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.405'
+      - name: Build from this checkout with locked NuGet dependencies
+        shell: pwsh
+        run: |
+          '{"sdk":{"version":"10.0.405","rollForward":"disable"}}' | Set-Content global.json -Encoding ascii
+          ./windows/build.ps1 -Locked
+          if (git status --porcelain --untracked-files=no) { throw 'Build modified source files' }
+      - name: Package candidate for local testing
+        if: inputs.signature == ''
+        shell: pwsh
+        run: |
+          ./windows/signing/Authenticode.ps1 -Mode Request -Exe windows/dist/Spool/Spool.exe -Work request
+          Get-FileHash windows/dist/Spool/Spool.exe,windows/dist/Spool-Windows-x64.zip | Format-List
+      - name: Upload unsigned build
+        if: inputs.signature == ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-candidate
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+          path: |
+            windows/dist/Spool-Windows-x64.zip
+            request/Spool.exe.dig
+      - name: Verify the public response against the fresh build and embed it
+        if: inputs.signature != ''
+        shell: pwsh
+        env:
+          PUBLIC_SIGNATURE: ${{ inputs.signature }}
+        run: |
+          ./windows/signing/Authenticode.ps1 -Mode Attach -Exe windows/dist/Spool/Spool.exe -Work signed -Response $env:PUBLIC_SIGNATURE
+          Copy-Item signed/Spool.exe windows/dist/Spool/Spool.exe -Force
+          New-Item -ItemType Directory out | Out-Null
+          Copy-Item windows/signing/EmotionChipMissing.cer out/
+          Compress-Archive -Path windows/dist/Spool -DestinationPath out/Spool-Windows-x64-signed.zip
+      - name: Upload the signed package
+        if: inputs.signature != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-package
+          if-no-files-found: error
+          path: out/
+          compression-level: 0
+
+  verify:
+    needs: build
+    if: inputs.signature != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      attestations: write
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-package
+      - name: Verify Authenticode using only the pinned public certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo '711a20f250fbae74be827e7fc4f86db6feb8be430d8ffaabb008e558f9cff0a1  EmotionChipMissing.cer' | sha256sum -c -
+          sudo apt-get -qq update
+          sudo apt-get -qq install --no-install-recommends -y osslsigncode
+          openssl x509 -inform DER -in EmotionChipMissing.cer -out publisher.pem
+          unzip -q Spool-Windows-x64-signed.zip Spool/Spool.exe
+          osslsigncode verify -CAfile publisher.pem -in Spool/Spool.exe
+          sha256sum Spool-Windows-x64-signed.zip EmotionChipMissing.cer Spool/Spool.exe | tee SHA256SUMS-Windows.txt
+      - name: Attest the ZIP, executable, certificate and checksums
+        id: provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          create-storage-record: false
+          subject-path: |
+            Spool-Windows-x64-signed.zip
+            Spool/Spool.exe
+            EmotionChipMissing.cer
+            SHA256SUMS-Windows.txt
+      - name: Save verification files
+        env:
+          BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
+        run: cp "$BUNDLE" Spool-Windows-x64.sigstore.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-verification
+          if-no-files-found: error
+          path: |
+            SHA256SUMS-Windows.txt
+            Spool-Windows-x64.sigstore.json

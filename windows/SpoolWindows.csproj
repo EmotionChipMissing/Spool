@@ -7,6 +7,9 @@
     <Nullable>enable</Nullable>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <AssemblyName>Spool</AssemblyName>
+    <Company>EmotionChipMissing</Company>
+    <Authors>EmotionChipMissing</Authors>
+    <Product>Spool</Product>
     <RootNamespace>Spool</RootNamespace>
     <Version>1.12.2</Version>
     <ApplicationIcon>app.ico</ApplicationIcon>

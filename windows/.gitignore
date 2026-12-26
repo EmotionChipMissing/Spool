@@ -3,3 +3,6 @@ obj/
 dist/
 web/content/
 app.ico
+*.dig
+*.dig.signed
+*.p7u

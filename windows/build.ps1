@@ -1,4 +1,4 @@
-param([switch]$Verify,[string]$OutputRoot='dist')
+param([switch]$Verify,[string]$OutputRoot='dist',[switch]$Locked)
 $ErrorActionPreference='Stop'
 Push-Location $PSScriptRoot
 try {
@@ -14,7 +14,9 @@ try {
     $out.Write([int]$data.Length); $out.Write([int]22); $out.Write($data.ToArray())
     $out.Dispose(); $img.Dispose(); $src.Dispose(); $data.Dispose()
     $stage=[IO.Path]::GetFullPath((Join-Path $OutputRoot 'Spool'),$PSScriptRoot)
-    dotnet publish -c Release -o $stage -r win-x64 --self-contained
+    $publishArgs=@()
+    if ($Locked) { $publishArgs+='-p:RestoreLockedMode=true' }
+    dotnet publish -c Release -o $stage -r win-x64 --self-contained @publishArgs
     if ($LASTEXITCODE) {throw 'Publish failed'}
     # WebView2 reads the site from disk. Check every staged file even on incremental builds.
     foreach($item in Get-ChildItem web -File -Recurse){

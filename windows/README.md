@@ -1,6 +1,8 @@
 # Spool for Windows · 1.12.2
 
-Extract the entire ZIP into a folder, then open **Spool.exe**. Keep the **web** folder beside it. The app includes the .NET runtime and uses [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). The Windows x64 executable is unsigned. No administrator access, phone or cloud account is required.
+Extract the entire ZIP into a folder, then open **Spool.exe**. Keep the **web** folder beside it. The app includes the .NET runtime and uses [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). No administrator access, phone or cloud account is required.
+
+The public **Spool-Windows-x64-signed.zip** includes an executable self-signed by **EmotionChipMissing**. Windows may show an untrusted publisher warning. [Verify the entire archive with GitHub](https://github.com/EmotionChipMissing/Spool/blob/main/windows/signing/README.md) before extracting it. You do not need to install a certificate.
 
 ## Your first label
 
