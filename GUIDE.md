@@ -62,6 +62,16 @@ Choose **Save** and select a label or template. Opening a saved template creates
 
 <p align="center"><img src="screenshots/artwork.png" alt="Replace artwork on a label" width="31%"> <img src="screenshots/preview.png" alt="Preview the second label in an electronics batch" width="31%"></p>
 
+## RF and communications
+
+Open **Templates → RF** or choose **RF & Comms** on Home. [See the 30 label previews](screenshots/rf-comms.png). The three pages group antennas and cables, RF bench parts, and radio and data links. Search for `RG58`, `LPF`, `RJ45` or `433 MHz`. Change the example values to match your equipment.
+
+To label attenuator drawers, choose **RF attenuator** on page two. Choose **Print → Batch print**, enter `3 dB, 6 dB, 10 dB` and check the previews. With numbering enabled, the printed IDs and matching barcodes advance together from F05 to F07. To replace a graphic, select it and tap **Edit**. You can also add any of the 24 new symbols from **Symbols → RF parts** or **Radio links**.
+
+<p dir="rtl" lang="fa">از بخش <b>قالب‌ها ← رادیو</b> یکی از ۳۰ طرح را انتخاب کنید. صفحهٔ اول برای آنتن و کابل، صفحهٔ دوم برای قطعات رادیویی و صفحهٔ سوم برای تجهیزات ارتباطی است. برای تغییر نماد روی آن بزنید و «ویرایش» را انتخاب کنید.</p>
+
+<p align="center"><img src="screenshots/radio.png" alt="Antenna and cable templates" width="31%"> <img src="screenshots/persian-radio.png" alt="RF filters in Persian" width="31%"> <img src="screenshots/radio-parts.png" alt="RF parts in the symbol picker" width="31%"></p>
+
 ## Choose a font
 
 Type a few words, then tap **Font**. To change an existing text layer, select it and tap **Edit → Font**. Each row previews your words in that typeface. If the text box is empty, the picker shows “Black Rose 07”.
@@ -98,7 +108,7 @@ On a connected M220 in Gap mode, open **Printer → Recover first label**. Wait 
 
 After you install an update, Spool shows the changes the next time you open the app. Tap **Got it** to dismiss the notes. You can reopen them under **Printer → What’s New** at any time, even offline. On a fresh install, the notes are available there without a pop-up.
 
-<p align="center"><img src="screenshots/whats-new.png" alt="Spool 1.10.0 release notes in the app" width="38%"></p>
+<p align="center"><img src="screenshots/whats-new.png" alt="Spool 1.11.0 release notes in the app" width="38%"></p>
 
 ### Check for updates
 
