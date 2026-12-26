@@ -6,24 +6,25 @@
     Studio-field Studio-numbering batch? job-count queue-data
     symbols symbol-groups visible-symbols starter-index Studio-symbol-search
     Studio-symbol-group Studio-symbol-page Studio-replacing profiles Studio-profile
-    phomemo-profiles pairing-profile meva? max-width head-width
-    size-error size-limits finishes finish-name finish-of
-    with-finish valid-size? likely? initial update
-    Studio-update Studio-page Studio-batch Studio-origin Studio-panel
-    Studio-stock Studio-draft Studio-doc Studio-pick Studio-past
+    phomemo-profiles pairing-profile meva? pocket? continuous?
+    max-width head-width print-dots size-error size-limits
+    finishes finish-name finish-of with-finish valid-size?
+    likely? initial update Studio-update Studio-page
+    Studio-batch Studio-origin Studio-panel Studio-stock Studio-draft
+    Studio-doc Studio-pick Studio-reference align-position Studio-past
     Studio-future Studio-dirty Studio-zoom Studio-library Studio-night
-    Studio-query Studio-category Studio-input Studio-working Studio-target
-    Studio-saved-template Studio-copies Studio-cutoff Studio-dither Studio-flip
-    Studio-enlarge Studio-fed Studio-amount Studio-address Studio-previous
-    Studio-printer-name Studio-last-name Studio-reply Studio-show-all Studio-pending
-    Studio-confirmed Studio-devices Studio-scanning Studio-op Studio-sent
-    Studio-progress Studio-unread Studio-release Studio-request Studio-notice
-    Studio-validation Studio-legibility Studio-loaded Studio-connected-from v
-    change mk size-title dimension-lines size-number
-    layers current design-stock scale-design proof-config
-    display-config visible size-options category-list layer-title
-    editable? label-types starters encode decode
-    limit)
+    Studio-wave Studio-query Studio-category Studio-input Studio-working
+    Studio-target Studio-saved-template Studio-copies Studio-cutoff Studio-dither
+    Studio-flip Studio-enlarge Studio-fed Studio-amount Studio-address
+    Studio-previous Studio-printer-name Studio-last-name Studio-reply Studio-show-all
+    Studio-pending Studio-confirmed Studio-devices Studio-scanning Studio-op
+    Studio-sent Studio-progress Studio-unread Studio-release Studio-request
+    Studio-notice Studio-validation Studio-legibility Studio-loaded Studio-connected-from
+    v change mk size-title dimension-lines
+    size-number layers current design-stock scale-design
+    proof-config display-config visible size-options category-list
+    layer-title editable? label-types starters encode
+    decode limit)
   (import
     moi/json
     (open app/persian)
@@ -45,15 +46,19 @@
   (defn uid [] (let [t (current-time)] (format "~a-~a" (time-second t) (time-nanosecond t))))
   ;; The optional fourth stock and tenth document fields identify the paper.
   ;; Older designs and starter templates default to white.
-  (def phomemo-profiles '("M220" "M110" "M120"))
+  (def phomemo-profiles '("M220" "M110" "M120" "M221" "M02" "M02S"))
   (def profiles (append phomemo-profiles '("TP-P300")))
   (defn meva? [profile] (equal? profile "TP-P300"))
+  (defn pocket? [profile] (or (equal? profile "M02") (equal? profile "M02S")))
+  (defn continuous? [profile] (or (meva? profile) (pocket? profile)))
+  (defn print-dots [profile mm] (if (equal? profile "M02S") (dot (/ (* 3000 mm) 254)) (* 8 mm)))
   (defn max-width [profile]
     (cond
-      (when (equal? profile "M220") => 75)
+      (when (member profile '("M220" "M221")) => 75)
+      (when (pocket? profile) => 53)
       (when (meva? profile) => 80)
       (else => 50)))
-  (defn head-width [profile] (if (or (equal? profile "M220") (meva? profile)) 72 48))
+  (defn head-width [profile] (if (>= (max-width profile) 75) 72 48))
   (def finishes '#("White" "Rainbow stars" "Blue stars" "Transparent" "Pink clouds" "Mint clouds" "Yellow" "Khaki"))
   (defn finish-of [stock] (if (> (vector-length stock) 3) (v stock 3) 0))
   (defn finish-name [stock] (v finishes (finish-of stock)))
@@ -115,12 +120,14 @@
     .draft '#(50 50 #f)
     .doc (mk '#(50 50 #f))
     .pick -1
+    .reference -1
     .past '()
     .future '()
     .dirty #f
     .zoom #f
     .library '()
     .night #f
+    .wave 0
     .fa #f
     .iran-sans #f
     .font-query ""
@@ -200,7 +207,7 @@
         d (scale-design s.doc (change area 0 w 1 h) s.enlarge)
         ;; A narrow rectangle is a design area on a fixed-width continuous roll.
         ;; Keep round masks square. The encoder centers them on the head.
-        backing (if (and (meva? s.profile) (not (v area 2))) (max-width s.profile) (v area 0))
+        backing (if (and (continuous? s.profile) (not (v area 2))) (max-width s.profile) (v area 0))
         dx (* 4 (- backing w)) dy (* 4 (- (v area 1) h))
         page (if (zero? dx) d
           (change d 1 backing 2 (v area 1)
@@ -349,6 +356,34 @@
             (list-head s.past (min 79 (length s.past)))) .future '() .dirty #t .panel #f .validation ""})))
   (defn replace-layer [s a]
     (record-change s (change s.doc 4 (change (v s.doc 4) s.pick (fit s.doc a))) s.pick))
+  ;; Align the selected box in physical label dots. Rotation already swaps
+  ;; width and height. Never change type justification, size or other layers.
+  (defn align-axis [d a ref axis side]
+    (let* [other (if (= axis 2) 3 2)
+        extent (* 8 (v d (- axis 1))) span (v a (+ axis 2))
+        base (if ref (v ref axis) 0)
+        room (- (if ref (v ref (+ axis 2)) extent) span)
+        start (case side [(snap-left snap-top) #t] [else #f])
+        end (case side [(snap-right snap-bottom) #t] [else #f])
+        ;; Round paper uses the chord at the furthest perpendicular corner.
+        radius (div extent 2) offset (- (v a other) radius)
+        far (max (abs offset) (abs (+ offset (v a (+ other 2)))))
+        inset (if (and (v d 3) (not (and (= axis 2) (eq? side :snap-both)))) (- radius (exact (floor (sqrt (max 0 (- (* radius radius) (* far far))))))) 0)
+        last (- extent inset span)
+        pos (cond
+          (when start => (if ref base inset))
+          (when end => (if ref (+ base room) last))
+          (else => (+ base (div (+ room 1) 2))))]
+      (and (or (and (not ref) (not start) (not end)) (<= inset pos last)) pos)))
+  (defn align-position [s side]
+    (let* [a (current s) ls (v s.doc 4) i s.reference
+        ref (and (<= 0 i) (< i (vector-length ls)) (not (= i s.pick)) (v ls i))]
+      (and a
+        (let* [x (if (memq side '(snap-left snap-center snap-right snap-both))
+              (align-axis s.doc a ref 2 side) (v a 2))
+            y (if (memq side '(snap-top snap-middle snap-bottom snap-both))
+              (align-axis s.doc (if x (change a 2 x) a) ref 3 side) (v a 3))]
+          (and x y (change a 2 x 3 y))))))
   (defn add-layer [s a]
     (let [ls (layers s.doc)]
       (record-change s (change s.doc 4 (list->vector (append ls (list (fit s.doc a))))) (length ls))))
@@ -414,6 +449,7 @@
       (when (eq? s.panel :font-groups) => (Studio-update s {.panel :fonts}))
       (when (eq? s.panel :symbol-groups) => (Studio-update s {.panel :symbols}))
       (when (eq? s.panel :fonts) => (Studio-update s {.panel :write}))
+      (when (eq? s.panel :references) => (Studio-update s {.panel :placement}))
       (when (eq? s.panel :fields) => (Studio-update s {.panel :series}))
       (when s.panel => (Studio-update s {.panel #f .notice ""}))
       (when (eq? s.page :preview) => (Studio-update s {.page :editor .sent #f .validation ""}))
@@ -423,7 +459,7 @@
       (else => (nav s :home))))
   (defn likely? [d]
     (let [name (v d 0)]
-      (or (exists (fn [key] (contains-text? name key)) '("printer" "label" "phomemo" "m220" "m110" "m120" "meva" "میوا" "tp-p300" "tpp300" "tp p300" "tp_p300"))
+      (or (exists (fn [key] (contains-text? name key)) '("printer" "label" "phomemo" "m220" "m221" "m02" "m110" "m120" "meva" "میوا" "tp-p300" "tpp300" "tp p300" "tp_p300"))
         (and (> (string-length name) 1) (char-ci=? #\Q (string-ref name 0))
           (char-numeric? (string-ref name 1))))))
   ;; The same profile is displayed and sent. Selecting a result never
@@ -511,6 +547,13 @@
     (on :language [lang]
       when (memq lang '(en fa))
       => (Studio-update s {.fa (eq? lang :fa) .notice ""}))
+    ;; A positive ticket is waiting for the old frame. A second tap
+    ;; cancels it. Only the matching callback may commit the new palette.
+    (on :prepare-wave []
+      => (Studio-update s {.wave (if (> s.wave 0) (- s.wave) (+ 1 (abs s.wave)))}))
+    (on :native-service [:theme "ready" ticket]
+      when (and (> s.wave 0) (equal? ticket (number->string s.wave)))
+      => (Studio-update s {.wave (- s.wave) .night (not s.night)}))
     (on :night []
       => (Studio-update s {.night (not s.night)}))
     (on :clear []
@@ -629,6 +672,19 @@
       => (edit-layer s))
     (on :pick [i]
       => (Studio-update s {.panel #f .pick i}))
+    (on :placement []
+      when (current s)
+      => (Studio-update s {.panel :placement .reference -1 .notice ""}))
+    (on :reference [i]
+      when (and (current s) (integer? i) (not (= s.pick i)) (<= -1 i) (< i (vector-length (v s.doc 4))))
+      => (Studio-update s {.panel :placement .reference i .notice ""}))
+    (on :align-layer [side]
+      when (and (current s) (memq side '(snap-left snap-center snap-right snap-top snap-middle snap-bottom snap-both)))
+      => (let [a (align-position s side)]
+           (cond
+             (when (not a) => (tell s "Not enough room. Center or resize the layer."))
+             (when (equal? a (current s)) => (tell s ""))
+             (else => (Studio-update (replace-layer (tell s "") a) {.panel s.panel})))))
     (on :adjust [i step]
       => (let* [a (current s) out (replace-layer s (change a i (+ (v a i) step)))]
            (Studio-update out {.panel :adjust})))
@@ -765,7 +821,14 @@
       => (canvas-event s kind data))
     (else => (handle-layer s event)))
   (defn update [s event]
-    (let [t (reduce-event s event)]
+    (let* [next (reduce-event s event)
+        t (if (memq next.panel '(placement references))
+          (cond
+            (when (not (current next)) => (Studio-update next {.panel #f .reference -1}))
+            (when (or (= next.pick next.reference) (>= next.reference (vector-length (v next.doc 4)))
+                (not (= next.pick s.pick))) => (Studio-update next {.reference -1}))
+            (else => next))
+          next)]
       ;; Wait for an idle Home screen. Never replace a draft or recovery prompt.
       (if (and t.unread (eq? t.page :home) (not t.panel) (not t.dirty)
           (not t.scanning) (equal? t.pending "") (equal? t.op "") (equal? t.notice ""))

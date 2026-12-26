@@ -64,9 +64,15 @@ final class Raster {
     void paint(JSONArray config) {
         boolean proof="proof".equals(config.optString(0));
         packet=null;
-        if(image==null)image=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
+        // Keep document coordinates at 8 units/mm. Render directly into
+        // the printer grid so the 300 dpi proof retains vector detail.
+        PrinterProfile spec=proof?PrinterProfile.from(config.optString(9,"M220")):PrinterProfile.P220;
+        int pw=spec.pixels(width/8), ph=spec.pixels(height/8);
+        if(image==null || image.getWidth()!=pw || image.getHeight()!=ph)
+            image=Bitmap.createBitmap(pw,ph,Bitmap.Config.ARGB_8888);
         Canvas c=new Canvas(image);
         c.drawColor(Color.WHITE);
+        if(pw!=width)c.scale(pw/(float)width,ph/(float)height);
         if(proof && config.optBoolean(6)) c.rotate(180,width/2f,height/2f);
         if(round){
             Path path=new Path();
@@ -84,20 +90,18 @@ final class Raster {
             finally{c.restoreToCount(save);}
         }
         if(proof && problem==null){
-            String profile=config.optString(9,"M220");
-            PrinterProfile spec=PrinterProfile.from(profile);
             int fed=config.optInt(7);
-            if(width>8*spec.paperMm||fed<0||fed>150||height+fed*8>1200||((round||spec.continuous)&&fed>0)){
-                problem=spec.continuous?"Check the Meva paper size.":"Check the roll size for "+profile+".";
+            if(width>8*spec.paperMm||fed<0||fed>150||height+fed*8>1200||((round||spec!=PrinterProfile.P220)&&fed>0)){
+                problem=spec==PrinterProfile.TP_P300?"Check the Meva paper size.":"Check the roll size for "+spec.id+".";
                 return;
             }
-            int dots=Math.min(width,spec.dots), pad=(width-dots)/2;
-            int[] p=new int[dots*height];
-            image.getPixels(p,0,dots,pad,0,dots,height);
-            try{ packet=spec.pack(p,dots,height,config.optInt(4,160),config.optBoolean(5)); }
+            int dots=Math.min(pw,spec.dots), pad=(pw-dots)/2;
+            int[] p=new int[dots*ph];
+            image.getPixels(p,0,dots,pad,0,dots,ph);
+            try{ packet=spec.pack(p,dots,ph,config.optInt(4,160),config.optBoolean(5)); }
             catch(IllegalArgumentException ex){problem=ex.getMessage();}
             if(pad>0)image.eraseColor(Color.WHITE);
-            image.setPixels(p,0,dots,pad,0,dots,height);
+            image.setPixels(p,0,dots,pad,0,dots,ph);
         }
     }
     static Raster proof(Context ctx,JSONArray config){

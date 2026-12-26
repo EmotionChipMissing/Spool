@@ -5,7 +5,6 @@
     (open app/artwork)
     (open app/style)
     moi/view
-    moi/motion
     moi/canvas
     moi/layout)
 
@@ -20,16 +19,7 @@
               (canvas/fitted-image file (layout/bounds x 6 58 57) :contain))
             (center (* width .5) 78 (tr s name) (if (< width 99) 11 12) (ink s) (- width 5)))))))
   (defn tiles [s w items]
-    (let [step (/ (- w 14) 3) n (length items)]
-      (list-column :results 7
-        (map (fn [row]
-            (hstack row 7
-              (map (fn [col]
-                  (let [i (+ (* row 3) col)]
-                    (if (< i n) (card s step (list-ref items i))
-                      (view/size step 94 (view/spacer i)))))
-                '(0 1 2))))
-          (iota (div (+ n 2) 3))))))
+    (flow-grid s :results w 3 7 7 94 items (fn [item i tw] (card s tw item))))
   (defn art-panel [s w]
     (tiles s w (map (fn [name i] (vector name #f #f i)) ornaments (iota (length ornaments)))))
   (defn symbol-panel [s w h]
@@ -46,9 +36,9 @@
             (filters s :groups w symbol-groups s.symbol-group :symbol-group :symbol-groups))
           (view/at 0 108 (+ w 36) rest
             (scroll-inset 0 0
-              (view/scroll-view (format "matches~a/~a/~a" s.symbol-group index n)
+              (view/scroll-view (format "matches~a" index)
                 (if (null? items)
                   (list-column :empty 6 (list (small s :hint (tr s "No matching symbols"))
                       (button s :clear (tr s "Show all symbols") '(symbol-group "All") :normal)))
-                  (view/enter-from 0 6 (motion/tween .15 :ease-out) (tiles s w items))))))
+                  (tiles s w items)))))
           (view/at 18 (- h 49) w 48 (pager s w n index 12 :symbol-page "symbol")))))))

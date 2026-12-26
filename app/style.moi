@@ -4,11 +4,12 @@
     accent danger brand title center
     txt icon rect ball color
     palette paint tap button action
-    round-button press list-column row-stack filters
-    filter-menu heading line gap controls
-    element pager page-frame animated paper
-    bar-label mini-btn small hstack font
-    hero-picture start-title start-text scroll-inset fitted-size)
+    round-button press list-column row-stack flow-grid
+    filters filter-menu heading line gap
+    controls element pager page-frame animated
+    paper bar-label mini-btn small hstack
+    font hero-picture start-title start-text scroll-inset
+    fitted-size)
   (import
     moi/text
     moi/view
@@ -113,6 +114,19 @@
   (defn list-column [key spacing els] (apply view/column key spacing :center (filter values els)))
   (defn hstack [key spacing els] (apply view/row key spacing :center (filter values els)))
   (defn row-stack [key h els] (view/size #f h (apply view/stack key :left :start (filter values els))))
+  ;; One row-stack keeps every result under the same parent as it crosses
+  ;; rows. Moi interpolates the live bounds, including the tap target.
+  (defn flow-grid [s key w columns gap-x gap-y height items cell]
+    (let* [n (length items) rows (div (+ n (- columns 1)) columns)
+        width (/ (- w (* gap-x (- columns 1))) columns)
+        stride (+ height gap-y)]
+      (row-stack key (max 0 (- (* rows stride) gap-y))
+        (map (fn [item i]
+            (let* [col (mod i columns) x (* (if s.fa (- columns 1 col) col) (+ width gap-x))]
+              (view/at x (* (div i columns) stride) width height
+                (view/enter-from 0 (+ 12 (* 2 (min 4 (div i columns)))) (motion/tween .26 :ease-out)
+                  (cell item i width)))))
+          items (iota n)))))
   ;; Keep each choice inside the page. Put any remaining choices in the
   ;; vertical sheet instead of relying on a partially visible horizontal chip.
   ;; Short chip keeps the radio collection in reach next to Electronics.

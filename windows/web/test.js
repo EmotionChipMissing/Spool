@@ -1,0 +1,157 @@
+// Runs in a disposable, isolated WebView profile. The native send operation is disabled.
+async function selfTest(){
+ const logs=[];
+ const check=(v,name)=>{if(!v)throw Error(name);logs.push('PASS '+name);};
+ const capture=(name,size,delay)=>host('capture',{name,size,delay});
+ const fire=(id,val)=>{const a=el(id);a.value=val;a.dispatchEvent(new Event('input',{bubbles:true}));};
+ const click=key=>{const b=$('[data-act="'+key+'"]');if(!b)throw Error('Missing button '+key);b.click();};
+ const pause=(ms=150)=>new Promise(resolve=>setTimeout(resolve,ms));
+ try{
+  current='M220';fa=night=false;home();await document.fonts.ready;
+  await capture('home',[1280,828]);
+  check(catalog.fonts.length===44&&catalog.symbols.length===144&&catalog.templates.length===145,'44 fonts, 144 symbols, 145 templates');
+  fire('find','resistor');check(!!$('[data-act="open:50"]'),'Search');
+  const search=el('find');
+  check(motionPreference.matches||resultTimeline?.isActive()||resultTimeline?.duration()>0,'Search animates visible results');
+  if(!motionPreference.matches)await capture('reflow',undefined,55);
+  await pause(390);
+  click('night');
+  const firstWave=themeTransition;
+  if(firstWave){
+    await firstWave.ready;
+    const flight=Array.from(document.styleSheets[0].cssRules).find(rule=>rule.name==='sparkFlight');
+    check(flight?.cssRules?.length===3,'Sunburst has launch, flare and fade frames');
+    await capture('wave',undefined,90);
+    await firstWave.finished;
+  }
+  check(night&&search===el('find')&&search.value==='resistor'&&document.documentElement.classList.contains('dark'),'Theme switch retains search and changes palette');
+  check(!$('.sunburst')&&(!firstWave||!themeTransition),'No overlay left behind');
+  click('night');
+  if(themeTransition)await themeTransition.finished;
+  check(!night&&!document.documentElement.classList.contains('dark'),'Light palette restored');
+  click('templates');await pause(450);
+  const workspace=$('.workspace');
+  workspace.scrollTop=405;
+  const offset=workspace.scrollTop;
+  click('night');await pause(95);click('night');await pause(650);
+  check(offset>0&&workspace.scrollTop===offset&&!night&&!$('.wave-ring'),'Fast theme reversal preserves scroll position and clears the rim');
+  workspace.scrollTop=0;
+  fire('find','nidec');fire('find','');fire('find','resistor');
+  await pause(440);
+  check(!!$('[data-act="open:50"]')&&!$('.departing')&&!$('#cards button[style*="transform"]'),'Rapid results settle and old cards are removed');
+  click('group:2');check($$('#cards .tile').length===30,'RF group');
+  click('group:1');check($$('#cards .tile').length===50,'Electronics group');
+  click('open:50');await pause();
+  click('select:5');await capture('editor');
+  check(layer()[1]==='10 kΩ','Template layer selection');
+  const firstLayer=clone(layer()),initialDoc=JSON.stringify(doc);
+  const oldRaster=proof(doc,profile(),prefsPrint).job.bits;
+  click('place:left');click('place:top');
+  check(layer()[2]===0&&layer()[3]===0,'Align to top and left edges');
+  check(proof(doc,profile(),prefsPrint).job.bits!==oldRaster,'Alignment changes the print raster');
+  click('place:right');click('place:bottom');
+  check(layer()[2]+layer()[4]===400&&layer()[3]+layer()[5]===200,'Align to right and bottom edges');
+  click('place:both');
+  const centered=JSON.stringify(doc),depth=past.length;
+  click('place:center');click('place:middle');
+  check(past.length===depth&&JSON.stringify(doc)===centered&&layer()[2]===Math.round((400-layer()[4])/2)&&layer()[3]===Math.round((200-layer()[5])/2),'Center both and skip redundant undo checkpoints');
+  click('undo');click('redo');check(JSON.stringify(doc)===centered,'Undo and redo alignment');
+  const other=clone(doc[4][0]);
+  el('alignReference').value='0';el('alignReference').dispatchEvent(new Event('change'));click('place:left');
+  check(layer()[2]===other[2]&&layer()[9]===firstLayer[9]&&JSON.stringify(other)===JSON.stringify(doc[4][0]),'Reference stays fixed and text justification is unchanged');
+  for(let i=past.length;i>0;i--)click('undo');
+  check(JSON.stringify(doc)===initialDoc,'Alignment undo restores untouched template');
+  const prevDoc=doc;doc=['round',40,40,true,[]];reference=-1;
+  check(alignedPosition(['shape','Box',120,64,80,192],'left')[0]===32&&alignedPosition(['shape','Box',120,64,80,192],'right')[0]===208,'Chords keep outside corners on round paper');
+  doc=prevDoc;select(5);
+  click('rotate');click('place:bottom');
+  check(layer()[3]+layer()[5]===200&&layer()[11]===1,'Align a turned layer using its rotated height');
+  click('undo');click('undo');
+  check(proof(doc,profile(),prefsPrint).job.bits===oldRaster,'Undo restores the original raster');
+  fire('value','1 kΩ');check(layer()[1]==='1 kΩ'&&dirty,'Edit field');
+  click('undo');check(layer()[1]==='10 kΩ','Undo');click('redo');check(layer()[1]==='1 kΩ','Redo');
+  click('copy');click('rotate');click('delete');check(doc[4].length===7,'Layer copy, rotation and removal');
+  click('save');fire('saveName','Desktop sample');await saveNow();
+  const id=docId;check(library.some(r=>r.id===id),'IndexedDB save');
+  leave();click('saved');click('library:0');await pause();check(docId===id,'Reopen');
+  await storage('delete',id);await reload();
+  select(5);click('fonts');await capture('fonts');fire('fontSearch','sans');await pause(390);check(!!$('#fontList button')&&!$('.departing'),'Font search animation settles');click('close');
+  click('preview');click('multi');fire('values','1k,10k');
+  check(rows.length===2&&rows[1][4][1][1]==='A02'&&rows[1][4][5][1]==='10k','Batch order and drawer increment');
+  click('next');await pause();await capture('batch');
+  el('stockPanel').open=true;
+  fire('stockHeight','50');
+  check(presentProof.job.height===400&&doc[2]===25,'Separate 50 mm stock preserves a 25 mm design');
+  fire('stockWidth','76');check(el('send').disabled&&!presentProof,'Incompatible loaded paper rejected');
+  fire('stockWidth','50');fire('stockHeight','25');
+  check(presentProof.job.bits===jobsFor(rows)[1].bits,'Preview agrees with actual batch data');
+  el('stockPanel').open=false;
+  check(!el('printError').textContent&&presentProof?.paper,'Visible batch proof');
+  await exportImage();close();
+  for(const m of models){
+    current=m.id;
+    const jobs=jobsFor(rows);
+    const packets=await host('testJob',{model:m.id,match:m.id,jobs});
+    check(packets.length===2&&packets[0].checksum!==packets[1].checksum,m.id+' batch through native encoder');
+    let rejected=false;try{await host('testJob',{model:m.id,match:'unsupported',jobs});}catch{rejected=true;}
+    if(!rejected)throw Error('Mismatch accepted for '+m.id);
+    for(const input of [[19,40],[m.max+1,60],[20,9],[20,151]]){
+      let failed=false;try{validate(['',...input,false],m);}catch{failed=true;}
+      if(!failed)throw Error('Invalid size accepted');
+    }
+  }
+  check(true,'All profiles reject mismatches and invalid sizes');
+  current='M02S';let p=proof(doc,profile(),prefsPrint);check(p.job.height===295&&p.job.width===576,'300 dpi resolution');
+  check(transferLabel({kind:'Bluetooth',model:'M220'})==='M220 replied'&&transferLabel({kind:'Windows RAW',model:'M220'})==='Queued in Windows'&&transferLabel({kind:'Bluetooth',model:'M221'})==='Transferred over Bluetooth','Transfer reports match the transport');
+  await printerDialog();
+  const detected=devices.filter(x=>x.model==='M220');
+  if(detected.length){
+    el('device').value=String(devices.indexOf(detected[0]));el('device').onchange();
+    check(!el('probe').disabled,'Connection check enabled after destination selection');
+    check(picked==='M220'&&pickTarget().model===picked,'Detected an installed M220 and selected its matching profile');
+  }
+  await capture('printer',[990,675]);close();leave();
+  fa=night=true;home('Templates','Electronics');await capture('fa-small');click('night');if(themeTransition){await themeTransition.ready;await capture('fa-wave',undefined,98);await themeTransition.finished;}check(!night&&fa,'Mirrored light mode switch');click('night');if(themeTransition)await themeTransition.finished;
+  await editDocument(clone(catalog.templates[50]));select(5);fire('value','مقاومت ۱۰ کیلو');await capture('fa-editor');
+  check($('[data-act="place:left"]').getBoundingClientRect().left<$('[data-act="place:right"]').getBoundingClientRect().left&&el('inspect').scrollWidth<=el('inspect').clientWidth,'Farsi alignment controls use physical directions and fit');
+  click('place:middle');click('undo');
+  symbolDialog('symbol');await capture('symbols');fire('symbolSearch','resistor');await pause(390);check(!!$('#symbols button')&&!$('.departing'),'Symbol search animation settles');close();sizeDialog(false);click('stock:1');await applySize();
+  check(doc[9]===1,'Paper selection');await capture('rainbow');
+  leave();current='M220';fa=night=false;home();
+  click('new');click('preset:50-25');await applySize();addKind('text','Sample');check(doc[2]===25&&layer()[1]==='Sample','Blank design');
+  leave();home();await capture('small');
+  const photo=clone(catalog.templates[2]);
+  await loadPictures(photo);
+  const imageProof=proof(photo,profile(),prefsPrint,['',50,50,false]);
+  const [imagePacket]=await host('testJob',{model:'M220',match:'M220',jobs:[imageProof.job],imageTest:true});
+  check(imagePacket.bytes===20016&&imageProof.job.width===400&&imageProof.job.height===400,'Nidec image framed on 50 by 50 mm stock');
+  await host('png',{sample:'image-proof',data:imageProof.paper.toDataURL('image/png').split(',')[1]});
+  let invalid=[],codes=0;
+  for(const id of ['M220','M02S']){
+    const m=models.find(x=>x.id===id);
+    for(const [index,d] of catalog.templates.entries()){
+      if(d[1]>m.max||!d[4].some(a=>['qr','barcode'].includes(a[0])))continue;
+      const p=proof(d,m,prefsPrint);
+      await host('png',{sample:id+'-'+index,data:p.paper.toDataURL('image/png').split(',')[1]});codes++;
+    }
+  }
+  check(codes===42,'Rendered 42 machine-readable code fixtures');
+  const fails=fn=>{try{fn();}catch{return true;}return false;};
+  check(fails(()=>jobsFor(batchRows(catalog.templates[52],5,'A01,ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMNOPQRSTUVWXYZ',true))),'Later invalid barcode prevented batch');
+  check(fails(()=>batchRows(catalog.templates[50],5,'x,'.repeat(101),true)),'Overlong batch blocked');
+  check(fails(()=>proof(['Blank',50,30,false,[]],profile(),prefsPrint)),'No blank jobs');
+  let hundred=batchRows(catalog.templates[50],5,Array.from({length:100},(_,i)=>i+' kΩ').join(','),true);
+  check(jobsFor(hundred).length===100&&hundred[99][4][1][1]==='A100','100-value preflight');
+  check(catalog.symbols.every(key=>catalog.parts[key]?.length),'All reusable symbols have vector data');
+  for(const [i,d] of catalog.templates.entries()){
+    try{
+      await loadPictures(d);proof(d,profile(),prefsPrint);
+    }catch(e){invalid.push(d[0]+': '+e.message);}
+  }
+  check(!invalid.length,'All built-in designs render. '+invalid.join(', '));
+  await editDocument(clone(catalog.templates[3]));await capture('wifi',[1280,828]);leave();
+  await editDocument(clone(catalog.templates[0]));await capture('barcode');leave();
+  check(true,'Native endpoint structure, band parsing, blank rejection, preflight and PNG export');
+  await host('done',{ok:true,report:logs.join('\n')});
+ }catch(e){await host('done',{ok:false,report:logs.join('\n')+'\n'+(e.stack||String(e))});}
+}

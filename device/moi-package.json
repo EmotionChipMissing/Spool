@@ -1,6 +1,6 @@
 {
   "name": "spool-device",
-  "version": "1.9.7",
+  "version": "1.10.5",
   "native": {
     "abi": 2,
     "sdk": {
@@ -15,6 +15,7 @@
           "android/java/studio/spool/device/Paper.java",
           "android/java/studio/spool/device/Raster.java",
           "android/java/studio/spool/device/Symbols.java",
+          "android/java/studio/spool/device/ThemeWave.java",
           "android/java/studio/spool/device/Hardware.java",
           "android/java/studio/spool/device/M220.java",
           "android/java/studio/spool/device/GitHubRelease.java",
@@ -30,6 +31,7 @@
           "android/java/studio/spool/device/Paper.java",
           "android/java/studio/spool/device/Raster.java",
           "android/java/studio/spool/device/Symbols.java",
+          "android/java/studio/spool/device/ThemeWave.java",
           "android/java/studio/spool/device/Hardware.java",
           "android/java/studio/spool/device/M220.java",
           "android/java/studio/spool/device/GitHubRelease.java",
@@ -43,6 +45,7 @@
       "views": {
         "paper": "studio.spool.device.Paper",
         "iranfont": "studio.spool.device.IranSans",
+        "theme": "studio.spool.device.ThemeWave",
         "hardware": "studio.spool.device.Hardware"
       },
       "maven": [

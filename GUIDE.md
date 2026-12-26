@@ -1,6 +1,6 @@
-# Spool user guide
+# Spool for Android
 
-[Download the latest signed APK](https://github.com/EmotionChipMissing/Spool/releases/latest/download/SpoolMoi.apk) · [Supported printers](README.md#printer-support)
+[Download the latest signed APK](https://github.com/EmotionChipMissing/Spool/releases/latest/download/SpoolMoi.apk) · [Supported printers](README.md#printer-support) · [Windows guide](windows/README.md)
 
 ## Switch themes
 
@@ -22,7 +22,7 @@ Turn on Bluetooth and disconnect other printing apps. To change brands or profil
 
 ### Phomemo
 
-1. Load gap labels and set the printer to Gap mode.
+1. For the M110, M120, M220 or M221, load gap labels and use Gap mode. For an M02 or M02S, use a 53 mm continuous roll. The narrow M02S rolls and other variants such as M02 Pro are unsupported.
 2. Open **Printer → Phomemo**, select your model and tap **Find printer**. Grant Nearby devices access when Android asks. Older Android versions may ask for location permission for Bluetooth discovery.
 3. Choose your printer. An M220 may appear as Q198. Confirm that the model and roll match your printer.
 4. Under **Loaded paper**, choose the shape, size and stock. Spool checks the size against your printer profile. Check the physical roll specifications as well.
@@ -61,6 +61,14 @@ Tap a layer to select it. Drag to move it, pull the corner to resize it and doub
 Choose **Save** and select a label or template. Opening a saved template creates a copy. Use the three dots under **Saved** to manage the original. Designs are stored locally. Uninstalling or clearing app storage can remove them.
 
 <p align="center"><img src="screenshots/artwork.png" alt="Replace artwork on a label" width="31%"> <img src="screenshots/preview.png" alt="Preview the second label in an electronics batch" width="31%"></p>
+
+## Align layers
+
+Select the layer you want to move and tap **Align**. The first row places its box at the left, center or right. The second row places it at the top, middle or bottom. **Center both** moves it along both axes in one undo step. Text alignment in **Edit** still controls the words inside the box.
+
+To line up two objects, tap **Align to**, select the layer that should stay put and choose an edge. For example, select a caption, choose the barcode as your reference and tap **Center** to put them on the same vertical line. Choose **Label** to return to the edges of the paper. On a round label, Spool calculates the available space at the corners of the layer. If the box cannot fit, try centering it or reducing its size.
+
+Tap **Done** to return to the rest of the tools. You can undo and redo moves while the alignment controls are open.
 
 ## RF and communications
 
@@ -108,7 +116,7 @@ On a connected M220 in Gap mode, open **Printer → Recover first label**. Wait 
 
 After you install an update, Spool shows the changes the next time you open the app. Tap **Got it** to dismiss the notes. You can reopen them under **Printer → What’s New** at any time, even offline. On a fresh install, the notes are available there without a pop-up.
 
-<p align="center"><img src="screenshots/whats-new.png" alt="Spool 1.11.0 release notes in the app" width="38%"></p>
+<p align="center"><img src="screenshots/whats-new.png" alt="Spool 1.12.2 release notes in the app" width="38%"></p>
 
 ### Check for updates
 
@@ -123,5 +131,7 @@ Update requests go to GitHub and its release download servers, which receive nor
 **Signing certificate SHA-256**  `a341b7a322daa306998825361ac8b672f0141a2070cb72a8418941b300cfbf7c`
 
 ## Credits
+
+The original Spool code is available under the [MIT License](LICENSE). Third-party software, fonts, product art and trademarks retain separate terms. The [Windows vendor directory](windows/web/vendor/) includes the notices for the desktop runtime, animation, icon and barcode libraries.
 
 The stock previews use portions of [Phomemo’s label imagery](https://phomemo.com/products/square-colorful-50-x-50mm-sticker-label-for-m110-m120-m200-m220-m221). Product names and marks belong to their owners. Spool uses Moi, Moi Icons, ZXing and typefaces from [Google Fonts](https://github.com/google/fonts), [Saber Rastikerdar](https://github.com/rastikerdar) and the [IranNastaliq project](https://github.com/farsi-fonts/fonts-irannastaliq). The APK includes third-party notices and font licenses.

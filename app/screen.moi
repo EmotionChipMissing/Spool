@@ -7,6 +7,7 @@
     (open app/workbench)
     (open app/news)
     moi/view
+    moi/json
     moi/motion
     moi/controls
     moi/layout
@@ -33,7 +34,9 @@
           [(preview) (if (or s.sent (equal? s.op "print")) (receipt s w ph) (preview-page s w ph))]
           [(printer) (printer-page s w ph)]
           [else (library-page s w ph)])]
-      (view/with ([view/direction (if s.fa :rtl :ltr)]
+      (view/with ([view/native-service :theme "theme"
+            (json/stringify (vector s.wave s.night (/ (+ x (theme-x s w)) (* 1.0 width)) (/ (+ top 30) (* 1.0 height))))]
+          [view/direction (if s.fa :rtl :ltr)]
           [view/themed (controls s)]
           [view/on-back (and (or s.panel (not (eq? s.page :home))) '(back))]
           [view/animate :tab tab (motion/spring 4.4 .79)]
@@ -48,7 +51,7 @@
                       (and nav (view/at 0 (+ top ph) width (+ 72 bottom)
                           (paint :navigation (+ 72 bottom) (fn [w h] (rect 0 0 w h 0 (surface s))))))
                       (and nav (view/at x (+ top ph) w 72 (tabs s w)))))
-                  (and s.panel (not (eq? s.panel :news)) (drawer s width (min 580 w) (max 1 (- h 8)) bottom))
+                  (and s.panel (not (memq s.panel '(news placement))) (drawer s width (min 580 w) (max 1 (- h 8)) bottom))
                   '(back))
                 (and (eq? s.panel :news) (news-dialog s w h))
                 '(back)))

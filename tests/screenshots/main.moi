@@ -3,6 +3,7 @@
   moi/test/screen:shot
   (open app/model)
   (open app/screen)
+  (open app/gallery)
   moi/view
   moi/layout)
 (def edit (update initial (list :open (car starters))))
@@ -26,7 +27,7 @@
     360 740 1 1 "fonts/DMSans.ttf" 2))
 (def offered (Studio-update initial {.panel :updates .release '#("ready" "1.6.1" "1.7.0" "7.4 MB" 100 #t #t)}))
 (def font-list (fold-left update initial '((quick "text") (fonts))))
-(def news (update initial '(native-service hardware "news" "1.11.0")))
+(def news (update initial '(native-service hardware "news" "1.12.2")))
 (def fa (update initial '(language fa)))
 (def fa-write (fold-left update fa '((quick "text") (input "مقاومت 10kΩ • کشوی ۱۲"))))
 (def fa-fonts (update fa-write '(fonts)))
@@ -71,6 +72,14 @@
   (pixel "clear" (fold-left update initial '((night) (stock create) (finish 3) (preset #(40 40 #t))))))
 (test "Invalid label on a compact printer"
   (pixel "bounds" (fold-left update initial '((profile "M110") (stock create) (finish 2) (type-dimension 0 "51")))))
+(test "New Phomemo profiles are one tap away"
+  (for-each (fn [model]
+      (for-each (fn [s] (expect (tapped (update s '(printer)) model) => (list :profile model))) (list initial fa)))
+    '("M221" "M02" "M02S"))
+  (capture "m221" (fold-left update initial '((printer) (profile "M221"))) 360 720)
+  (capture "m02" (fold-left update initial '((printer) (profile "M02"))) 320 680)
+  (capture "fa-m02s" (fold-left update fa '((printer) (profile "M02S") (night))) 320 720)
+  (capture "m02s-print" (fold-left update edit '((profile "M02S") (preview))) 360 752))
 (test "M120 printer limits"
   (capture "m120" (fold-left update initial '((printer) (profile "M120"))) 360 720))
 (test "Meva TP-P300 on a narrow phone"
@@ -262,8 +271,8 @@
             (check (update initial '(printer)) :body :banner)
             (check (update drawer-label '(preview)) :body :series)
             (check (update initial '(stock create)) :settings :material)
-            (check (update edit '(insert "art")) (format "matchesAll/0/~a" (length symbols)) :results)
-            (check font-list "family/All/" "DM Sans")
+            (check (update edit '(insert "art")) "matches0" :results)
+            (check font-list :families "DM Sans")
             (check-insets (Studio-update news {.fa rtl .loaded #t}) :news-scroll :cover width
               (if (< (- width 32) 330) 16 22)))) '(#f #t))) '(320 360 412)))
 (test "Both directions keep controls inside the viewport"
@@ -281,6 +290,8 @@
         (Studio-update paired {.panel :recover .confirmed #t .pending "Printer"})
         (update edit '(stock resize)) (update edit '(insert "qr")) (update edit '(insert "barcode"))
         (update initial '(panel categories)) (update edit '(panel symbol-groups))
+        (fold-left update edit '((pick 1) (placement)))
+        (fold-left update edit '((pick 1) (placement) (panel references)))
         (fold-left update edit '((pick 1) (panel adjust))) (update draft-list '(panel fields))
         (update font-list '(font-query "no matches here"))
         (fold-left update edit '((insert "art") (symbol-search "no matches here")))
@@ -299,3 +310,48 @@
                             (error 'overflow "Control outside the viewport" width rtl s.page s.panel
                               (view/node-key node) (layout/x b) (layout/width b)))))
                       (view/nodes tree)))) examples)) '(#f #t)))) '(320 360 412 768))))
+
+(test "Theme origin matches the visible button on both sides"
+  (for-each (fn [s]
+      (let* [b (layout/bounds 0 0 390 812) tree (shot/mount (screen s b b) 390 812)]
+        (shot/advance! tree 1)
+        (let [area (bounds-for tree :night)]
+          (expect (= (+ 23 (layout/x area)) (theme-x s 390)) => #t)
+          (expect (= (+ 24 (layout/y area)) 30) => #t))))
+    (list initial (Studio-update initial {.fa #t .profile "TP-P300"})
+      saved (update initial '(tab templates)) (Studio-update saved {.fa #t}))))
+(test "Search moves matching templates across rows and retargets from the current frame"
+  (let* [b (layout/bounds 0 0 390 812) s (update initial '(tab templates))
+      filtered (update s '(query "nidec")) tree (shot/mount (screen s b b) 390 812)]
+    (shot/advance! tree 1)
+    (let [top (layout/y (bounds-for tree "starter0")) old (layout/y (bounds-for tree "starter2"))]
+      (shot/render! tree (screen filtered b b) 390 812)
+      (shot/advance! tree .07)
+      (let [mid (layout/y (bounds-for tree "starter2"))]
+        (expect (< top mid old) => #t)
+        (shot/render! tree (screen s b b) 390 812)
+        (expect (layout/y (bounds-for tree "starter2")) => mid)
+        (shot/advance! tree .4)
+        (expect (layout/y (bounds-for tree "starter2")) => old)
+        (view/set-reduced-motion! tree #t)
+        (shot/render! tree (screen filtered b b) 390 812)
+        (expect (layout/y (bounds-for tree "starter2")) => top)))))
+
+(test "Selected layer and alignment controls"
+  (let* [s (update edit '(pick 1)) tray (update s (tapped s :snap-left))]
+    (expect tray.panel => :placement)
+    (expect (tapped tray :snap-right) => '(align-layer snap-right))
+    (expect (tapped tray :reference) => '(panel references))
+    (capture "selected-layer" s 320 640)))
+(test "Align both axes" (pixel "align-layer" (fold-left update edit '((pick 1) (placement) (align-layer snap-both)))))
+(test "Pick an alignment reference" (capture "align-reference" (fold-left update edit '((pick 1) (placement) (panel references))) 360 720))
+(test "Farsi alignment" (capture "align-fa" (Studio-update edit {.pick 1 .panel :placement .fa #t .night #t .reference 0}) 320 610))
+(test "Physical edge targets stay in place in both directions"
+  (for-each (fn [rtl]
+      (let* [b (layout/bounds 0 0 320 630)
+          s (Studio-update edit {.fa rtl .pick 1 .panel :placement})
+          tree (shot/mount (screen s b b) 320 630)]
+        (shot/advance! tree 1)
+        (expect (< (layout/x (bounds-for tree :snap-left)) (layout/x (bounds-for tree :snap-right))) => #t)
+        (expect (shot/tap! tree :snap-left) => '(align-layer snap-left))))
+    '(#f #t)))

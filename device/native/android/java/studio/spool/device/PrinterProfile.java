@@ -5,6 +5,9 @@ import java.util.Locale;
 /** Use the advertised model when it is specific. A bare brand is ambiguous. */
 enum PrinterProfile {
     P220("M220",75,576,false),
+    P221("M221",75,576,false),
+    M02("M02",53,384,true),
+    M02S("M02S",53,576,true),
     P110("M110",50,384,false),
     P120("M120",50,384,false),
     // Meva TP-P300 quick guide: 79.5 ± 0.5 mm roll, 72 mm at 203 dpi.
@@ -25,6 +28,8 @@ enum PrinterProfile {
         this.dots=dots;
         this.continuous=continuous;
     }
+    boolean pocket() {return this==M02 || this==M02S;}
+    int pixels(int mm) {return this==M02S ? Math.round(mm*300/25.4f) : mm*8;}
     static PrinterProfile from(String id) {
         for(PrinterProfile p:values())if(p.id.equals(id))return p;
         throw new IllegalArgumentException("Select a supported printer.");
@@ -40,16 +45,29 @@ enum PrinterProfile {
     }
     void checkFamily(String advertised) {
         String n=advertised.trim().toUpperCase(Locale.ROOT);
-        if(continuous && (!M220.detect(n).isEmpty()||n.startsWith("PHOMEMO")||n.startsWith("MR.IN")))
+        if(M220.unsupportedPocket(n))
+            throw new IllegalStateException("This printer has no matching profile.");
+        if(this==TP_P300 && (!M220.detect(n).isEmpty()||n.startsWith("PHOMEMO")||n.startsWith("MR.IN")))
             throw new IllegalStateException("Select Phomemo before connecting.");
         if(!MEVA_MODEL.matcher(n).matches() && OTHER_MEVA.matcher(n).matches())
             throw new IllegalStateException("This printer has no matching profile.");
-        if(!continuous && mevaName(n))
+        if(this!=TP_P300 && mevaName(n))
             throw new IllegalStateException("Select Meva TP-P300 before connecting.");
     }
     byte[] job(String advertised, byte[] packet) {
         checkFamily(advertised);
         if(!continuous)return M220.job(id,advertised,packet);
+        if(pocket()){
+            String found=detect(advertised);
+            if(!found.isEmpty()&&!found.equals(id))
+                throw new IllegalStateException("Select the connected printer before printing.");
+            // Initialize, center, send GS v 0 bands, feed two lines.
+            byte[] header={27,64,27,97,1};
+            byte[] job=java.util.Arrays.copyOf(header,header.length+packet.length+3);
+            System.arraycopy(packet,0,job,header.length,packet.length);
+            job[job.length-3]=27; job[job.length-2]=100; job[job.length-1]=2;
+            return job;
+        }
         // Already framed by pack(). Never send media, cutter, feed, or reset
         // commands to a receipt printer, including between copies.
         return packet;
@@ -57,13 +75,12 @@ enum PrinterProfile {
 
     /** Overwrite pixels with the precise proof used for export. */
     byte[] pack(int[] pixels, int w, int h, int cutoff, boolean dither) {
-        if (w < 1 || h < 1 || w > dots || h > 1200 || pixels.length != w*h) throw new IllegalArgumentException();
-        // GS v 0 uses bytes for width and dots for height. For continuous
-        // rolls, center at dot precision and keep each command below 4 KiB.
-        // Phomemo uses one image followed by two proprietary commands.
-        int stride = continuous ? dots/8 : (w+7)/8;
-        int left = continuous ? (dots-w)/2 : 0;
-        int rows = continuous ? 48 : h;
+        if (w < 1 || h < 1 || w > dots || h > pixels(150) || pixels.length != w*h) throw new IllegalArgumentException();
+        // M221 will not center a short raster on its 576-dot head.
+        boolean fullHead=continuous || this==P221;
+        int stride = fullHead ? dots/8 : (w+7)/8;
+        int left = fullHead ? (dots-w)/2 : 0;
+        int rows = pocket() ? 255 : (continuous ? 48 : h);
         int bands = (h+rows-1)/rows;
         byte[] data = new byte[8*bands + stride*h + (continuous ? 0 : 8)];
         if(!continuous){

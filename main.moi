@@ -28,6 +28,12 @@
          (moi/with-effects (restore) (moi/after :enter .04))))
   (on :timer [:enter _]
     => (Studio-update s {.loaded #t}))
+  (on :night []
+    when (view/native-views?)
+    => (moi/with-effects (update s '(prepare-wave)) (moi/after :theme-guard .35)))
+  (on :timer [:theme-guard _]
+    when (> s.wave 0)
+    => (persist s (update s (list :native-service :theme "ready" (number->string s.wave)))))
   (on :timer [:clear _]
     => (update s '(clear)))
   (on :paste-series []

@@ -1,8 +1,12 @@
 # Build Spool for Android
 
-This source snapshot matches the public **Spool 1.11.0** app (`studio.spool.moi`, version code 19). The [user guide](GUIDE.md) covers pairing, paper sizes and printing. The public build includes 44 fonts, 145 templates and 144 reusable symbols.
+This source snapshot matches the public **Spool 1.12.2** app (`studio.spool.moi`, version code 22). The [user guide](GUIDE.md) covers pairing, paper sizes and printing. The public build includes 44 fonts, 145 templates and 144 reusable symbols.
 
-## Quick build on Windows x64
+### Building the Windows app
+
+See [Windows build and verification](windows/BUILDING.md). The desktop app uses the catalog at the repository root. Start from the entire source tree so its fonts, assets and templates are available.
+
+## Build the Android APK on Windows x64
 
 Use [Moi 2.4.0](https://github.com/moi-meta/moi/releases/tag/v2.4.0), PowerShell 7 and Visual Studio 2022 with **Desktop development with C++** and the Windows SDK. Extract the Moi source release outside the Spool project. Run the following in the directory containing Spool’s `moi.json`. Set `MOI_SOURCE` to the directory containing `moi.cmd` and `MOI_SDK` to a separate directory for the SDK tools and caches.
 
@@ -62,4 +66,4 @@ Use your own keystore. Provide `MOI_KEYSTORE`, `MOI_KEY_ALIAS`, `MOI_STORE_PASSW
 
 ## Assets and notices
 
-Font licenses accompany the [font files](assets/fonts/). [ZXing](assets/ZXing-NOTICE.txt) is distributed under [Apache 2.0](assets/ZXing-LICENSE.txt). The [credits](GUIDE.md#credits) identify the stock imagery and other sources. The packaged PNGs are sufficient to build the app. Regenerating textures from original artwork is optional. The device package includes its own [copyright notice](device/LICENSE).
+Font licenses accompany the [font files](assets/fonts/). [ZXing](assets/ZXing-NOTICE.txt) is distributed under [Apache 2.0](assets/ZXing-LICENSE.txt). The [credits](GUIDE.md#credits) identify the stock imagery and other sources. The packaged PNGs are sufficient to build the app. Regenerating textures from original artwork is optional. The [MIT License](LICENSE) covers Spool’s original code, including the [device module](device/LICENSE).

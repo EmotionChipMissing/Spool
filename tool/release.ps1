@@ -39,7 +39,7 @@ try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $package = [IO.Compression.ZipFile]::OpenRead($apk.FullName)
     try {
-        $required = @('nidec.png','roll.png','fonts/Apache-2.0.txt','fonts/DMSans.ttf','fonts/DMSerif.ttf','fonts/DMMono.ttf','ZXing-LICENSE.txt','parts.json')
+        $required = @('Spool-LICENSE.txt','nidec.png','roll.png','fonts/Apache-2.0.txt','fonts/DMSans.ttf','fonts/DMSerif.ttf','fonts/DMMono.ttf','ZXing-LICENSE.txt','parts.json')
         $required += @('stock/1.png','stock/2.png','stock/4.png','stock/5.png','stock/rect.png','stock/round.png')
         $faces = Get-Content 'tool/fonts.json' -Raw | ConvertFrom-Json
         foreach ($face in $faces) {

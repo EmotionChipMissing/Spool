@@ -87,6 +87,20 @@
           (list '#(20 10 #f) (vector w 150 #f) (vector w w #t)))
         (for-each (fn [d] (expect (string? (size-error model d)) => #t))
           (list '#(19 20 #f) (vector (+ w 1) 50 #f) '#(40 9 #f) '#(40 151 #f) '#(30 20 #t))))) profiles))
+(test "New Phomemo profiles keep physical sizing, printer selection and batch mode"
+  (for-each (fn [model]
+      (let* [s (run (opened 50) (list :profile model) '(fed 5) '(recover) '(preview) '(series) '(series-text "1k,10k") '(apply-series))
+          saved (decode (encode s)) job (queue-data s)]
+        (expect saved.profile => model)
+        (expect s.fed => 0)
+        (expect (v (v job 0) 9) => model)
+        (expect (v job 1) => 2)
+        (expect (v (v (v job 0) 1) 1) => (if (pocket? model) 53 50))
+        (expect (likely? (vector model)) => #t)))
+    '("M221" "M02" "M02S"))
+  (expect (print-dots "M02S" 150) => 1772)
+  (expect (print-dots "M02" 150) => 1200)
+  (expect (max-width "M221") => 75))
 (test "TP-P300 sets its roll and print width and locks out Phomemo controls"
   (let* [s (run initial '(fed 10) '(profile "TP-P300") '(manual) '(recover) '(fed 8))
       roll (run s '(stock stock) '(preset #(80 30 #f)) '(apply-stock))
@@ -94,7 +108,7 @@
       connecting (update saved '(connect "printer"))
       device (notice saved "state" "[\"printer\",\"\",\"\",\"MEVA TP-P300\",\"\",\"TP-P300\"]")
       busy (run device '(begin) '(profile "M110"))]
-    (expect profiles => '("M220" "M110" "M120" "TP-P300"))
+    (expect profiles => '("M220" "M110" "M120" "M221" "M02" "M02S" "TP-P300"))
     (expect saved.profile => "TP-P300")
     (expect (max-width saved.profile) => 80)
     (expect (head-width saved.profile) => 72)
@@ -538,3 +552,55 @@
     (expect (v complete.working 6) => iran-id)
     (expect (v (car (visible-fonts reopened)) 0) => iran-id)
     (expect (v (car (layers (car stored.library))) 6) => iran-id)))
+
+(test "Theme changes commit once and ignore canceled or stale frame callbacks"
+  (let* [waiting (update initial '(prepare-wave)) canceled (update waiting '(prepare-wave))
+      again (update canceled '(prepare-wave)) stale (update again '(native-service theme "ready" "1"))
+      done (update stale '(native-service theme "ready" "2"))]
+    (expect waiting.night => #f)
+    (expect canceled.night => #f)
+    (expect stale.night => #f)
+    (expect done.night => #t)
+    (expect (Studio-night (update done '(native-service theme "ready" "2"))) => #t)
+    (expect (Studio-wave (decode (encode done))) => 0)))
+
+(test "Align both axes, including odd widths, undo, redo and no-op"
+  (let* [s (run (opened 0) '(pick 1) '(placement)) a (current s)
+      tl (run s '(align-layer snap-top) '(align-layer snap-left))
+      br (run tl '(align-layer snap-bottom) '(align-layer snap-right))
+      middle (run br '(align-layer snap-middle) '(align-layer snap-center))
+      c (update br '(align-layer snap-both))]
+    (expect (current tl) => (change a 2 0 3 0))
+    (expect (current br) => (change a 2 (- 400 (v a 4)) 3 (- 240 (v a 5))))
+    (expect (current c) => (change a 2 (div (- 401 (v a 4)) 2) 3 (div (- 241 (v a 5)) 2)))
+    (expect c.doc => middle.doc)
+    (expect (Studio-past (update c '(align-layer snap-both))) => c.past)
+    (expect (Studio-doc (update c '(undo))) => br.doc)
+    (expect (Studio-doc (run c '(undo) '(redo))) => c.doc)
+    (expect (Studio-panel (update c '(back))) => #f)
+    (expect (Studio-panel (update c '(native-view label "pick" "-1" 0 0))) => #f)))
+(test "Reference alignment leaves the other layer untouched"
+  (let* [s (run (opened 0) '(pick 0) '(placement) '(reference 1))
+      other (v (v s.doc 4) 1) out (update s '(align-layer snap-left))
+      turned (run s '(back) '(rotate) '(placement) '(align-layer snap-bottom))]
+    (expect (v (current out) 2) => (v other 2))
+    (expect (v (v out.doc 4) 1) => other)
+    (expect (+ (v (current turned) 3) (v (current turned) 5)) => 240)
+    (expect (update s '(reference 0)) => s)))
+(test "Round alignment uses the outer corners and never shrinks the layer"
+  (let* [s (opened 2) a (change (car (layers s.doc)) 2 120 3 64 4 80 5 192)
+      round-doc (change s.doc 4 (vector a))
+      source (Studio-update s {.pick 0 .doc round-doc})
+      left (update source '(align-layer snap-left)) right (update source '(align-layer snap-right))]
+    (expect (current left) => (change a 2 32))
+    (expect (current right) => (change a 2 208))))
+
+(test "Centering on a round label checks the final position, including both new axes"
+  (let* [s (opened 2) chip (change (car (layers s.doc)) 2 120 3 0 4 80 5 80)
+      shifted (change chip 2 180 3 130) d (change s.doc 4 (vector chip shifted))
+      start (Studio-update s {.pick 0 .doc d .reference 1 .panel :placement})
+      rejected (update start '(align-layer snap-right))
+      moved (update start '(align-layer snap-both))]
+    (expect rejected.doc => d)
+    (expect rejected.past => '())
+    (expect (current moved) => shifted)))

@@ -53,19 +53,60 @@
     (view/size width 48 (tap key label event 48 (fn [tree node w h] (center (* .5 w) 24 label 15 (accent s) w)))))
   (defn tool-row [s w]
     (let* [a (current s)
-        syms (if a (if (editable? a) '(add edit adjust rotate copy trash) '(add layers adjust rotate copy trash)) '(text picture qr barcode art shape))
-        names (if a (list (tr s "Add") (if (editable? a) (tr s "Edit") (tr s "Layers")) (tr s "Adjust") (tr s "Turn") (tr s "Copy") (tr s "Delete"))
+        syms (if a (if (editable? a) '(add edit snap-left adjust rotate copy trash) '(add layers snap-left adjust rotate copy trash)) '(text picture qr barcode art shape))
+        names (if a (list (tr s "Add") (if (editable? a) (tr s "Edit") (tr s "Layers")) (tr s "Align") (tr s "Adjust") (tr s "Turn") (tr s "Copy") (tr s "Delete"))
           (list (tr s "Text") (tr s "Image") "QR" (tr s "Barcode") (tr s "Symbols") (tr s "Shape")))
-        events (if a (list '(panel add) (if (editable? a) '(edit) '(panel layers)) '(panel adjust) '(rotate) '(copy) '(delete))
+        events (if a (list '(panel add) (if (editable? a) '(edit) '(panel layers)) '(placement) '(panel adjust) '(rotate) '(copy) '(delete))
           (map (fn [k] (list :insert k)) label-types))]
       (view/enter-from 0 16 (motion/spring 4 .8)
         (hstack (if a :actions :insert) 0
           (map (fn [sym label ev]
-              (view/size (/ w 6) 66 (element s sym sym label ev
-                  (case sym [(trash) (danger s)] [(add edit) (accent s)] [else (ink s)]))))
+              (view/size (/ w (length syms)) 66 (element s sym sym label ev
+                  (case sym [(trash) (danger s)] [(add edit snap-left) (accent s)] [else (ink s)]))))
             syms names events)))))
+  (defn reference-name [s i]
+    (if (< i 0) (tr s "Label")
+      (let [a (v (v s.doc 4) i)]
+        (format "~a · ~a" (+ i 1) (if (equal? (v a 0) "text") (layer-title a) (tr s (layer-title a)))))))
+  (defn reference-list [s]
+    (list-column :targets 6
+      (map (fn [i] (mini-btn s (format "ref~a" i) (reference-name s i) (list :reference i) (= s.reference i)))
+        (cons -1 (remv s.pick (reverse (iota (length (layers s.doc)))))))))
+  (defn align-choice [s key name width]
+    (let* [label (tr s name) active (equal? (current s) (align-position s key))
+        tone (if active brand (ink s))]
+      (view/size width 48
+        (view/selected active
+          (tap key label (list :align-layer key) 48 (fn [tree node w h]
+              (rect 0 2 w 44 14 (if active #xd4c4ff (tint s)))
+              (icon key (if s.fa (- w 20) 20) 24 20 (if active brand (accent s)))
+              (center (+ (* w .5) (if s.fa -11 11)) 24 label 13 tone (- w 36))))))))
+  (defn align-tools [s w]
+    (let* [inner (- w 24) cell (/ (- inner 12) 3)
+        target (reference-name s s.reference) choose (> (length (layers s.doc)) 1)]
+      (view/enter-from 0 15 (motion/tween .19 :ease-out)
+        (list-column :placement-tools 4 (list
+            (hstack :reference-row 6 (list
+                (view/size (- inner 208) 48
+                  (view/disabled (not choose)
+                    (tap :reference (string-append (tr s "Align to") " " target) '(panel references) 48
+                      (fn [tree node width height]
+                        (start-text s 0 13 (tr s "Align to") 12 (weak s) width)
+                        (start-title s (if s.fa 19 0) 33 target 14 (ink s) (- width 19))
+                        (when choose (icon :down (if s.fa 8 (- width 8)) 31 16 (accent s)))))))
+                (align-choice s :snap-both "Center both" 128)
+                (view/size 68 48 (mini-btn s :done (tr s "Done") '(back) #t))))
+            ;; These physical directions never mirror in the Farsi UI.
+            (view/direction :ltr (hstack :horizontal 6
+                (map (fn [key name] (align-choice s key name cell))
+                  '(snap-left snap-center snap-right) '("Left" "Center" "Right"))))
+            (view/direction :ltr (hstack :vertical 6
+                (map (fn [key name] (align-choice s key name cell))
+                  '(snap-top snap-middle snap-bottom) '("Top" "Middle" "Bottom")))))))))
   (defn editor-page [s w h]
-    (let* [area (max 82 (- h 210)) stock (design-stock s.doc) sz (size-title s stock)]
+    (let* [aligning (and (current s) (memq s.panel '(placement references)))
+        tools (if aligning 162 70)
+        area (max 1 (- h 140 tools)) stock (design-stock s.doc) sz (size-title s stock)]
       (row-stack :editor h (list
           (view/at 6 0 (- w 12) 56
             (hstack :top 2 (list
@@ -99,10 +140,11 @@
                   (cond
                     (when (not (equal? "" s.validation)) => (tr s s.validation))
                     (when (not (equal? "" s.legibility)) => (tr s s.legibility))
+                    (when aligning => (tr s "Align the selected layer"))
                     (when (current s) => (tr s "Drag to move  ·  Pull the corner to resize"))
                     (else => (tr s "Tap a layer or add something below")))
                   12 (if (equal? "" s.validation) (weak s) (danger s)) (- w 8)))))
-          (view/at 0 (- h 70) w 66 (tool-row s w))))))
+          (view/at (if aligning 12 0) (- h tools) (if aligning (- w 24) w) (- tools 4) (if aligning (align-tools s w) (tool-row s w)))))))
   (defn field-name [s a]
     (if (equal? (v a 0) "text") (layer-title a)
       (string-append (tr s (layer-title a)) "  ·  " (v a 1))))
@@ -140,7 +182,7 @@
           (icon (if s.fa :back :chev) (if s.fa 19 (- w 20)) 30 17 (accent s))))))
   (defn stock-line [s]
     (let* [paper (tr s (finish-name s.stock)) size (size-title s s.stock)
-        name (if (meva? s.profile) (format (tr s "~a · ~a") s.profile paper) paper)]
+        name (if (continuous? s.profile) (format (tr s "~a · ~a") s.profile paper) paper)]
       (tap :stock (string-append name " · " size) '(stock stock) 60 (fn [tree node w h]
           (rect 0 1 w 58 18 (tint s))
           (icon :roll (if s.fa (- w 26) 26) 30 22 (accent s))
@@ -207,8 +249,11 @@
   (defn preview-page [s w h]
     (let* [inner (- w 36) height (limit (* h (if (batch? s) .31 .35)) 160 330) config (proof-config s)
         dots (format (tr s "Height ~a × Length ~a dots")
-          (size-number s (* 8 (- (v s.stock 1) s.fed)))
-          (size-number s (* 8 (if (meva? s.profile) (head-width s.profile) (min (head-width s.profile) (v s.stock 0))))))
+          (size-number s (print-dots s.profile (- (v s.stock 1) s.fed)))
+          (size-number s (cond
+              (when (equal? s.profile "M02S") => 576)
+              (when (or (continuous? s.profile) (equal? s.profile "M221")) => (* 8 (head-width s.profile)))
+              (else => (* 8 (min (head-width s.profile) (v s.stock 0)))))))
         partial (> s.fed 0) busy (not (equal? "" s.op))]
       (page-frame :preview w h
         (view/disabled busy (bar s (- w 32) (tr s "Print preview")
@@ -224,12 +269,12 @@
               (and (or (batch? s) (not partial)) (series-line s))
               (paint :size 30 (fn [w h] (center (* .5 w) 15
                     (tr s (or (size-error s.profile s.stock) (if (equal? "" s.validation)
-                          (if (meva? s.profile) (format (tr s "Continuous · ~a") dots)
+                          (if (continuous? s.profile) (format (tr s "Continuous · ~a") dots)
                             (format (tr s "~a   ·   Gap   ·   ~a") s.profile dots)) s.validation)))
                     (if (< w 310) 12 13) (if (and (not (size-error s.profile s.stock)) (equal? "" s.validation)) (weak s) (danger s)) w)))
               (stock-line s)
               (and (not (equal? "" s.legibility)) (small s :legibility (tr s "Small text on this roll · Check before printing")))
-              (and (or (meva? s.profile) (> (v s.stock 0) (head-width s.profile))) (small s :fit (format (tr s "Centered within the ~a mm print area") (head-width s.profile))))
+              (and (or (continuous? s.profile) (> (v s.stock 0) (head-width s.profile))) (small s :fit (format (tr s "Centered within the ~a mm print area") (head-width s.profile))))
               (and partial (line s :fed :undo (tr s "Already fed") (format (tr s "~a mm") (size-number s s.fed)) '(manual)))
               (let* [stock (design-stock s.doc) name (tr s (finish-name stock)) size (size-title s stock)]
                 (if (< inner 350)
@@ -245,15 +290,17 @@
               (toggle s :dither inner (tr s "Dither photos") s.dither)
               (toggle s :flip inner (tr s "Rotate 180°") s.flip))))
         (print-action s) 60)))
+  (defn profile-row [s w key models]
+    (hstack key 6 (map (fn [id]
+          (view/size (/ (- w 12) 3) 46 (mini-btn s id id (list :profile id) (equal? s.profile id)))) models)))
   (defn profile-controls [s w]
     (let [meva (meva? s.profile) half (/ (- w 6) 2)]
       (list-column :selection 6 (list
           (hstack :brand 6 (list
               (view/size half 46 (mini-btn s :phomemo "Phomemo" (list :profile (if meva "M220" s.profile)) (not meva)))
               (view/size half 46 (mini-btn s :tp-p300 (tr s "Meva TP-P300") '(profile "TP-P300") meva))))
-          (and (not meva)
-            (choices s :profiles w phomemo-profiles (map (fn [id] (list :profile id)) phomemo-profiles)
-              (if (equal? s.profile "M220") 0 (if (equal? s.profile "M110") 1 2))))))))
+          (and (not meva) (profile-row s w :profiles (list-head phomemo-profiles 3)))
+          (and (not meva) (profile-row s w :more-profiles (list-tail phomemo-profiles 3)))))))
   (defn printer-page [s w h]
     (let* [inner (- w 36) connected (not (equal? "" s.address)) restore (not (equal? "" s.pending))
         busy (not (equal? "" s.op))
@@ -283,12 +330,13 @@
                 (profile-controls s inner))
               (list-column :limits 1 (list
                   (and meva (small s :roll-spec (tr s "80 mm roll · Up to 40 mm diameter")))
+                  (and (pocket? s.profile) (small s :paper-type (tr s "53 mm continuous roll · Tear by hand")))
                   (small s :height (tr s "Height (feed)  10–150 mm"))
-                  (small s :length (format (if meva (tr s "Design length (across)  20–~a mm") (tr s "Length (across roll)  20–~a mm")) (size-number s (max-width s.profile))))
+                  (small s :length (format (if (continuous? s.profile) (tr s "Design length (across)  20–~a mm") (tr s "Length (across roll)  20–~a mm")) (size-number s (max-width s.profile))))
                   (small s :print-width (format (tr s "Printable width up to ~a mm") (size-number s (head-width s.profile))))
-                  (and meva (small s :protocol (tr s "Experimental · 203 dpi · ESC/POS")))
-                  (and meva (small s :mode (tr s "Continuous roll · Bluetooth Classic SPP")))
-                  (and (not meva) (not (equal? s.profile "M220")) (small s :test (tr s "Experimental  ·  Bluetooth Classic models only")))
+                  (and (continuous? s.profile) (small s :protocol (tr s (if (equal? s.profile "M02S") "Experimental · 300 dpi · ESC/POS" "Experimental · 203 dpi · ESC/POS"))))
+                  (and (continuous? s.profile) (small s :mode (tr s "Continuous roll · Bluetooth Classic SPP")))
+                  (and (not (continuous? s.profile)) (not (equal? s.profile "M220")) (small s :test (tr s "Experimental  ·  Bluetooth Classic models only")))
                   (and (size-error s.profile s.stock) (paint :error 28 (fn [w h]
                         (title 0 14 (tr s (size-error s.profile s.stock)) 14 (danger s) w))))))
               (if connected (button s :disconnect (tr s "Disconnect") '(disconnect) :normal)
@@ -309,7 +357,7 @@
                   (list-column :devices 4 (map (fn [d] (line s (v d 1) :printer (v d 0)
                           (substring (v d 1) 9 17)
                           (list :confirm-device d))) list-devices))))
-              (heading s :roll (if meva (tr s "Design area") (tr s "Loaded paper")))
+              (heading s :roll (if (continuous? s.profile) (tr s "Design area") (tr s "Loaded paper")))
               (view/disabled restore (stock-line s))
               (if restore
                 (if s.confirmed (action s :continue (tr s "Continue recovery") '(panel recover))
@@ -317,8 +365,10 @@
                 (and (equal? s.profile "M220") (line s :recover :undo (tr s "Recover first label") #f '(recover))))
               (and (equal? s.profile "M220") (not (v s.stock 2)) (not restore)
                 (line s :manual :adjust (tr s "Already fed") (format (tr s "~a mm") (size-number s s.fed)) '(manual)))
-              (small s :spec (if meva (tr s "8 dots/mm · Tear by hand")
-                  (tr s "Bluetooth Classic   ·   8 dots/mm   ·   Gap")))
+              (small s :spec (cond
+                  (when (pocket? s.profile) => (tr s "Try one copy before a batch."))
+                  (when meva => (tr s "8 dots/mm · Tear by hand"))
+                  (else => (tr s "Bluetooth Classic   ·   8 dots/mm   ·   Gap"))))
               (and known (not connected) (not restore)
                 (button s :forget (tr s "Forget last printer") '(forget) :normal))
               (and (not s.connected-from)
@@ -457,6 +507,7 @@
       [(shape) (list-column :shape 5
           (map (fn [name] (button s name (tr s name) (list :stamp "shape" name) :normal))
             '("Line" "Box" "Circle" "Block" "Dot" "Lancet" "Coffin" "Plaque" "Wax seal")))]
+      [(references) (reference-list s)]
       [(layers) (layers-content s w)]
       [(adjust) (let [a (current s)]
           (list-column :adjust 8 (append (map (fn [label idx]
@@ -482,10 +533,10 @@
       [(updates) (if (member (v s.release 0) '("ready" "available")) (tr s "Update available") (tr s "App updates"))]
       [(fonts) (format (tr s "Choose font  ·  ~a") (length (visible-fonts s)))]
       [(series) (tr s "Batch print")] [(fields) (tr s "Field to change")]
-      [(stock) (if (meva? s.profile) (tr s "Design area") (tr s "Loaded roll"))] [(create) (tr s "New label")] [(resize) (tr s "Label paper")]
+      [(stock) (if (continuous? s.profile) (tr s "Design area") (tr s "Loaded roll"))] [(create) (tr s "New label")] [(resize) (tr s "Label paper")]
       [(pair) (tr s "Connect to device?")] [(menu) (v s.target 0)] [(remove) (tr s "Delete design?")] [(save) (tr s "Save design")]
       [(write) (case (string->symbol (v s.working 0)) [(qr) (tr s "QR code")] [(text) (tr s "Text")] [else "Code 128"])]
-      [(add) (tr s "Add to label")] [(layers) (tr s "Layers")] [(adjust) (tr s "Adjust layer")]
+      [(add) (tr s "Add to label")] [(layers) (tr s "Layers")] [(references) (tr s "Align to")] [(adjust) (tr s "Adjust layer")]
       [(symbols) (if s.replacing (tr s "Replace symbol") (tr s "Symbols"))]
       [(art) (if s.replacing (tr s "Replace artwork") (tr s "Artwork"))] [(shape) (tr s "Shapes")] [(discard) (tr s "Unsaved changes")]
       [(manual) (tr s "Remaining space")] [(recover) (tr s "Recover first label")] [else "Spool"]))
@@ -501,7 +552,7 @@
             [(series) (+ (if typing 344 407) (if (bin-field s.doc s.field) 54 0) (if (and (not typing) (batch? s)) 52 0))]
             [(fields) (min 560 (+ 93 (* 51 (length (field-indices s.doc)))))]
             [(symbols) 650] [(art) 684] [(shape) 596]
-            [(save) 320] [(remove menu discard pair) 288] [(adjust) 398]
+            [(save) 320] [(remove menu discard pair) 288] [(adjust) 398] [(references) (min 520 (+ 90 (* 52 (length (layers s.doc)))))]
             [(updates) 414] [(manual recover) 406] [else 484]))
         foot (if stock 114 (if (eq? s.panel :series) 74 14))]
       (view/size full (+ height bottom)

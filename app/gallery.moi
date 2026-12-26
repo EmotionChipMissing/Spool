@@ -1,5 +1,5 @@
 (library (app gallery)
-  (export library-page tabs)
+  (export library-page tabs theme-x)
   (import
     (open app/model)
     (open app/style)
@@ -25,6 +25,9 @@
           (rect 0 6 w 40 20 (tint s))
           (icon :printer 22 26 19 (ink s)) (title 38 26 s.profile (if (meva? s.profile) 13 14) (ink s) (- w 59))
           (ball (- w 17) 26 4.5 (if (equal? "" s.address) (weak s) #x10ad80))))))
+  (defn theme-x [s w]
+    (let [offset (if (eq? s.page :home) (+ 43 (printer-width s)) (if s.fa 89 101))]
+      (if s.fa offset (- w offset))))
   (defn head [s w]
     (let [home (eq? s.page :home)]
       (hstack :top 4
@@ -100,13 +103,9 @@
             (and saved (view/at (if s.fa 0 (- width 46)) ht 46 48
                 (round-button s :menu :more (tr s "Design options") (list :menu d)))))))))
   (defn grid [s w docs key]
-    (let* [tw (* .5 (- w 14)) ht (limit (* tw .72) 103 166)]
-      (list-column key 6
-        (map (fn [j]
-            (let* [i (* 2 j) d (list-ref docs i) next (and (< (+ i 1) (length docs)) (list-ref docs (+ i 1)))]
-              (hstack j 14 (list (tile s d i tw ht)
-                  (if next (tile s next (+ i 1) tw ht) (view/size tw 1 (view/spacer :space)))))))
-          (iota (div (+ (length docs) 1) 2))))))
+    (let [ht (limit (* (- w 14) .36) 103 166)]
+      (flow-grid s key w 2 14 6 (+ ht 66) docs
+        (fn [d i tw] (tile s d i tw ht)))))
   (defn section [s name tab]
     (tap tab name (if (memq tab '(electronics radio gothic)) (list tab) (list :tab tab)) 44 (fn [tree node w h]
         (title (if s.fa 96 0) 21 name 22 (ink s) (- w 96))

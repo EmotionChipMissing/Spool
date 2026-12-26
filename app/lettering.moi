@@ -4,6 +4,7 @@
     (open app/model)
     (open app/style)
     moi/json
+    moi/motion
     moi/view
     moi/canvas
     moi/layout)
@@ -66,7 +67,7 @@
                 (json/stringify (vector text (v s.working 7) s.night)))))))))
   (defn font-picker [s w h]
     (let* [faces (visible-fonts s) str (sample s.input)
-        key (format "family/~a/~a" s.font-style s.font-query)]
+        key :families]
       (row-stack :type-library h (list
           (view/at 18 0 w 50
             (let* [offer (offer-iran? s)
@@ -88,4 +89,6 @@
                   (list-column :no-fonts 6 (list (small s :hint (tr s "No matching fonts"))
                       (button s :reset (tr s "Show all fonts") '(font-style "All") :normal))))
                 (view/lazy-column key faces (fn [face] (v face 1))
-                  (fn [face] (if (= (v face 0) iran-id) (imported-row s str w) (font-row s str face))) 80)))))))))
+                  (fn [face]
+                    (view/enter-from 0 10 (motion/tween .22 :ease-out)
+                      (if (= (v face 0) iran-id) (imported-row s str w) (font-row s str face)))) 80)))))))))

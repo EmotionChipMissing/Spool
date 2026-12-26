@@ -1,0 +1,41 @@
+# Spool for Windows · 1.12.2
+
+Extract the entire ZIP into a folder, then open **Spool.exe**. Keep the **web** folder beside it. The app includes the .NET runtime and uses [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). The Windows x64 executable is unsigned. No administrator access, phone or cloud account is required.
+
+## Your first label
+
+1. Open **Printer**. Pick a model. Choose a paired Bluetooth Classic printer or a Windows queue that accepts the printer’s native RAW commands. A recognized printer name selects its model. Check the selection before printing. For Bluetooth, pair the printer in Windows Settings first and close other apps using it.
+2. Choose **Create label** or open one of the 145 templates. Use **Paper** to set height in the feed direction, length across the roll, shape and color. The paper artwork stays out of printed dots and PNGs.
+3. Click a layer to edit it. Drag the selection to move it and use the corner handle to resize. Choose **Align to** to line up a layer with the label or another layer. The six buttons align left, center, right, top, middle or bottom. **Center both** moves it in both directions. Alignment uses the layer box, including after rotation. Arrow keys move by ⅛ mm. Hold Shift to move by 1 mm. Use **Ctrl+D** to duplicate and **Ctrl+Z** or **Ctrl+Y** to undo or redo.
+4. Use **Ctrl+S** to save. Save a reusable template by checking **Save as template**. Spool defaults to saving a copy when you open one of your templates. Saved labels, preferences and images live in the current Windows account under `%LOCALAPPDATA%\Spool\Desktop`. The library is separate from the Android app. Clearing these data removes saved designs.
+5. Press **Ctrl+P** to preview. **Loaded paper** lets you fit a design to another size without changing the saved design. For example, put a 50 mm wide resistor label on a square sticker by entering 50 for both dimensions. **Export PNG** saves the visible monochrome proof. Start with one copy. For a paired M220, choose **Bluetooth · M220 · Q198…** and use **Check connection** in printer setup. This reads the paper mode without feeding or printing. **M220 replied** means the device answered after a transfer. **Queued in Windows** means the Windows print spooler accepted the job. Always check the paper before retrying.
+
+## Drawer labels
+
+Open **Batch print → Electronics → Resistor**. Select the resistance field. Enter one value per line, such as 1k and 10k. Leave **Number bins** on for A01 and A02. Use the arrows to check the individual previews. **Print all** starts with the first value. Each batch supports 100 values, or print up to 20 identical copies. Spool checks the full list before sending the first label. Stopping a batch allows the current label to finish.
+
+## Printer profiles
+
+Bluetooth printing was tested on a Phomemo M220 (Q198). Other profiles and Windows RAW queues are experimental. A compatible Bluetooth Classic serial service or RAW queue is required. BLE-only models and virtual PDF devices are unsupported. Avoid sending RAW jobs through an ordinary document printer.
+
+| Model | Stock | Printable width | DPI |
+| --- | --- | --- | --- |
+| M220, M221 | Gap, 20–75 mm | 72 mm | 203 |
+| M110, M120 | Gap, 20–50 mm | 48 mm | 203 |
+| M02 | Continuous, 53 mm roll | 48 mm | 203 |
+| M02S | Continuous, 53 mm roll | 48 mm design on a 576-dot head | 300 |
+| Meva TP-P300 | Continuous, 80 mm roll | 72 mm | 203 |
+
+The app accepts heights from 10 to 150 mm. Continuous rolls use a centered design area and manual tearing. The M02S narrow 15 and 25 mm rolls require a separate alignment method and are outside this release. The Windows edition does not include Android’s M220 first-label recovery, custom IRANSans import or automatic updater.
+
+## Language
+
+Choose **فارسی** in the sidebar for a right-to-left interface. Design text stays as entered. Use the moon or sun for a circular theme change. Matching templates, saved designs, fonts and symbols move into place as you type. Windows reduced motion turns off both effects.
+
+برای تغییر زبان، در ستون کناری «فارسی» را انتخاب کنید. از بخش چاپگر، مدل و مقصد چاپ را مشخص کنید. ارتفاع در جهت حرکت کاغذ و طول در راستای عرض رول است. پیش از چاپ گروهی، ابتدا یک نمونه چاپ کنید.
+
+## License and credits
+
+Spool’s original source code is available under the [MIT License](https://github.com/EmotionChipMissing/Spool/blob/v1.12.2/LICENSE). The ZIP includes a copy of the license. Third-party components, fonts and product imagery retain their own terms.
+
+The profile implementations follow the [Phomemo raster protocol and drivers](https://github.com/vivier/phomemo-tools), the [M02S implementation](https://github.com/theacodes/phomemo_m02s) and [Spool for Android](https://github.com/EmotionChipMissing/Spool). Stock previews use [Phomemo product imagery](https://phomemo.com/products/square-colorful-50-x-50mm-sticker-label-for-m110-m120-m200-m220-m221). Fonts and licenses are in `web/content/fonts`. The included GSAP, JsBarcode, QR Code Generator, Lucide, WebView2 and .NET notices are in `web/vendor`.

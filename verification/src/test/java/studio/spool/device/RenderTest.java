@@ -54,6 +54,62 @@ public class RenderTest {
         assertEquals("",M220.detect("M1100"));
         try{M220.job("M220","M120",render(2).packet);fail("mismatch");}catch(IllegalStateException expected){}
     }
+    @Test public void m221CentersWithoutShiftingOtherGapModels() throws Exception {
+        PrinterProfile model=PrinterProfile.P221;
+        int[] pixels=new int[328*80];
+        java.util.Arrays.fill(pixels,Color.WHITE);
+        pixels[0]=pixels[327]=Color.BLACK;
+        byte[] job=model.job("Phomemo M221-23",model.pack(pixels,328,80,160,false));
+        assertArrayEquals(new byte[]{27,78,13,5,27,78,4,10,31,17,10,29,118,48,0,72,0,80,0},
+            java.util.Arrays.copyOf(job,19));
+        assertEquals(8,job[19+15]);
+        assertEquals(16,job[19+56]);
+        assertArrayEquals(new byte[]{31,(byte)240,5,0,31,(byte)240,3,0},
+            java.util.Arrays.copyOfRange(job,job.length-8,job.length));
+        assertEquals(16+72*1200,Raster.proof(RuntimeEnvironment.getApplication(),proofConfig(75,150,"M221")).packet.length);
+        assertThrows(IllegalStateException.class,()->model.job("M220",job));
+    }
+    @Test public void pocketFramesAndProofAreIdenticalAtBothResolutions() throws Exception {
+        for(PrinterProfile m:new PrinterProfile[]{PrinterProfile.M02,PrinterProfile.M02S}){
+            Raster r=Raster.proof(RuntimeEnvironment.getApplication(),proofConfig(53,150,m.id).put(5,true));
+            byte[] job=m.job("Mr.in_"+m.id,r.packet);
+            int h=m==PrinterProfile.M02?1200:1772, stride=m.dots/8;
+            assertEquals(h,r.image.getHeight());
+            assertEquals(m==PrinterProfile.M02?424:626,r.image.getWidth());
+            assertArrayEquals(new byte[]{27,64,27,97,1},java.util.Arrays.copyOf(job,5));
+            int pos=5;
+            int[] scan=new int[m.dots];
+            for(int y=0;y<h;y++){
+                if(y%255==0){
+                    assertArrayEquals(new byte[]{29,118,48,0,(byte)stride,0,(byte)Math.min(255,h-y),0},
+                        java.util.Arrays.copyOfRange(job,pos,pos+8));
+                    pos+=8;
+                }
+                r.image.getPixels(scan,0,m.dots,(r.image.getWidth()-m.dots)/2,y,m.dots,1);
+                byte[] row=new byte[stride];
+                for(int x=0;x<m.dots;x++)if(scan[x]==Color.BLACK)row[x/8]|=128>>(x%8);
+                assertArrayEquals(row,java.util.Arrays.copyOfRange(job,pos,pos+stride));
+                pos+=stride;
+            }
+            assertArrayEquals(new byte[]{27,100,2},java.util.Arrays.copyOfRange(job,pos,job.length));
+            assertEquals(m.id,PrinterProfile.detect("Mr.in_"+m.id));
+            assertThrows(IllegalArgumentException.class,()->Raster.proof(RuntimeEnvironment.getApplication(),proofConfig(54,50,m.id)));
+            assertThrows(IllegalArgumentException.class,()->Raster.proof(RuntimeEnvironment.getApplication(),proofConfig(53,50,m.id).put(7,2)));
+            assertThrows(IllegalStateException.class,()->m.job("Q198",r.packet));
+            assertThrows(IllegalStateException.class,()->m.job("M02 Pro",r.packet));
+        }
+    }
+    @Test public void newPrintersBatchAndM02sCode128Scans() throws Exception {
+        for(String name:new String[]{"M221","M02","M02S"}){
+            TestWriter out=new TestWriter();
+            JSONArray args=series(50,5,"1k","10k");
+            args.getJSONArray(0).put(9,name);
+            assertEquals(2,LabelQueue.run(RuntimeEnvironment.getApplication(),name,args,()->false,out));
+            assertFalse(java.util.Arrays.equals(out.packets.get(0),out.packets.get(1)));
+        }
+        Bitmap b=Raster.proof(RuntimeEnvironment.getApplication(),proofConfig(50,30,"M02S")).image;
+        assertEquals("M308-A2",scan(Bitmap.createBitmap(b,0,210,b.getWidth(),115)));
+    }
     @Test public void paperNeverChangesPrintedDots() throws Exception {
         byte[] reference=read("reference.bin");
         for(int i=0;i<8;i++){
@@ -343,7 +399,7 @@ public class RenderTest {
     }
     @Test public void continuousRollCentersToHalfAByteAndKeepsBandBoundaries() {
         for(PrinterProfile profile:PrinterProfile.values()){
-            if(!profile.continuous)continue;
+            if(profile!=PrinterProfile.TP_P300)continue;
             int w=41*8,h=25*8;
             int[] pixels=new int[w*h];
             java.util.Arrays.fill(pixels,Color.WHITE);
