@@ -12,7 +12,13 @@
 
 [Printer support](#printer-support) · [Android guide](GUIDE.md) · [Windows guide](windows/README.md) · [Source and MIT license](#source-and-license)
 
-<img src="screenshots/radio.png" alt="RF templates for Yagi antennas, coax spools and feed lines" width="31%"> <img src="screenshots/label.png" alt="Editing a Gothic lavender label on rainbow paper" width="31%"> <img src="screenshots/persian-font-picker.png" alt="Persian font picker previewing a resistor label in different typefaces" width="31%">
+<p align="center" dir="ltr">
+  <a href="screenshots/1.14.0/pixel-garden-en.png"><img src="screenshots/1.14.0/pixel-garden-en.png" alt="Editing the round Night Garden candle label with curved text around a moth on rainbow paper" width="31%"></a>
+  <a href="screenshots/1.14.0/pixel-workshop-en.png"><img src="screenshots/1.14.0/pixel-workshop-en.png" alt="Workshop set to generate E12 resistor labels from 1 kΩ to 10 kΩ, starting at drawer A01" width="31%"></a>
+  <a href="screenshots/1.14.0/pixel-batch-en.png"><img src="screenshots/1.14.0/pixel-batch-en.png" alt="Print preview of label 13 of 13, a 10 kΩ resistor for drawer A13" width="31%"></a>
+</p>
+
+**Pixel 3 XL** · Curved text, the resistor generator and a 13-label batch preview
 
 </div>
 
@@ -27,13 +33,26 @@
 - Crop and mask photos, adjust them for thermal paper and calibrate print position and darkness for your printer model and stock.
 - Try **Appearance** for accent colors and AMOLED black. Use **Ctrl+K** for Windows commands or add the Android reprint widget.
 
-[Try the editable 50 mm round label](tests/fixtures/workshop.spool) · [Workshop guide](PROJECTS.md)
-
 Open **Updates** to check for releases. Windows 1.12.2 users can [download this version once](https://github.com/EmotionChipMissing/Spool/releases/download/v1.14.0/Spool-Windows-x64-signed.zip) and extract it to a new writable folder for future in-app updates.
 
-## Highlights from 1.12.2
+### One design on Windows and Android
 
-<img src="screenshots/windows-editor.png" alt="The Windows editor with the 10 kΩ layer selected on a resistor label and alignment controls on the right" width="100%">
+We made this 50 mm candle label on Windows and opened the same file on the Pixel above. [Download Night Garden (.spool)](https://github.com/EmotionChipMissing/Spool/raw/refs/heads/main/examples/Night-Garden-en.spool) and open it in **Project files** to edit the curved lettering, moth and border as separate layers.
+
+<a href="screenshots/1.14.0/windows-editor-en.png"><img src="screenshots/1.14.0/windows-editor-en.png" alt="The same Night Garden label in the Windows editor, with the layer stack on the left and the curved title selected on the right" width="100%"></a>
+
+### From a part number to a datasheet QR code
+
+In **Workshop → Integrated circuit** on Windows, paste the datasheet URL alongside the part details. Spool adds the QR code as a separate layer.
+
+<p align="center" dir="ltr">
+  <a href="screenshots/1.14.0/windows-ic-form-en.png"><img src="screenshots/1.14.0/windows-ic-form-en.png" alt="The Windows Workshop form with the eight-pin NE555 timer and its datasheet URL" width="48%"></a>
+  <a href="screenshots/1.14.0/windows-ic-label-en.png"><img src="screenshots/1.14.0/windows-ic-label-en.png" alt="The generated NE555 label in the Windows editor with its datasheet QR layer selected" width="48%"></a>
+</p>
+
+[Editable bilingual sample](tests/fixtures/workshop.spool) · [Workshop guide](PROJECTS.md)
+
+## Highlights from 1.12.2
 
 - **Spool for Windows** lets you design with a mouse and keyboard, preview the print dots and print over Bluetooth Classic or a compatible Windows RAW queue. Use **Printer → Check connection** to ask an M220 for its paper mode without feeding a label.
 - **[Layer alignment](GUIDE.md#align-layers)** moves a selected object to the left, center, right, top, middle or bottom. Choose the label or another layer as your reference. **Center both** moves it along both axes in one undo step.
