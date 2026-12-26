@@ -84,9 +84,9 @@ function optionsDialog(){
    if(k==='text'&&o[2]>=2&&doc[3]&&fx(layer())[2]<2){
      const size=doc[1]*8;a.splice(2,4,0,0,size,size);
    }else if(k==='text')a.splice(2,4,...layer().slice(2,6));
-   const b=el('sample');b.width=doc[1]*8;b.height=doc[2]*8;
+   const b=el('sample');
    const design=clone(doc);design[4][selected]=a;
-   el('alert').textContent=drawDocument(b.getContext('2d'),design,1);
+   el('alert').textContent=drawMiniature(b,design);
  };
  dialog.querySelectorAll('input,select,textarea').forEach(e=>e.oninput=update);
  actions.commitStyle=()=>{

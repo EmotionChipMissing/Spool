@@ -18,14 +18,14 @@
             (layout/bounds x y w h) :alpha)]
         [(0 6 7) (rect x y w h radius (case index [(6) #xfff562] [(7) #xf6d2b8] [else #xffffff]))]
         [(3)
-          (rect x y w h radius #xfafaff)
-          (let* [n (if (> unit 36) 8 4) a (/ w n) b (/ h n)]
-            (do [[i 0 (+ i 1)]] [(= i n)]
-              (do [[j 0 (+ j 1)]] [(= j n)]
-                (when (and (even? (+ i j))
-                    (<= (+ (expt (- (+ i (if (< i (/ n 2)) 0 1)) (/ n 2)) 2)
-                        (expt (- (+ j (if (< j (/ n 2)) 0 1)) (/ n 2)) 2)) (+ 1 (* .25 n n))))
-                  (rect (+ x (* i a)) (+ y (* j b)) a b 0 #xd2d3e2)))))])))
+          ;; Miniature of the clear film for the paper picker and size chips.
+          (let* [edge (max .85 (* unit .02)) inner (max 0 (- radius edge))]
+            (rect x y w h radius
+              (canvas/linear-gradient .85 '((0 #xffffff) (.4 #xb5b3cc) (.7 #x9394b7) (.9 #xb4c5ff) (1 #xffffff))))
+            (rect (+ x edge) (+ y edge) (- w (* 2 edge)) (- h (* 2 edge)) inner
+              (canvas/linear-gradient 1.24 '((0 #x928eae) (.15 #xc8c8df) (.29 #x89859f) (.73 #x78758f) (1 #xb2bde4))))
+            (rect x y w h radius
+              (canvas/radial-gradient .2 .14 .24 '((0 #xffffff .89) (.42 #xffffff .28) (1 #xffffff 0)))))])))
   (defn chip [s index w]
     (let* [stock s.draft name (v finishes index) active (= (finish-of stock) index)]
       (view/size w 46

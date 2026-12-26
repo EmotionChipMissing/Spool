@@ -1,4 +1,4 @@
-# Spool for Android · 1.14.0
+# Spool for Android · 1.14.1
 
 [Download the signed APK](https://github.com/EmotionChipMissing/Spool/releases/latest/download/SpoolMoi.apk) · [Supported printers](README.md#printer-support) · [Windows guide](windows/README.md) · [Project format](PROJECTS.md#file-format-for-developers)
 
@@ -52,7 +52,7 @@ This profile uses Bluetooth Classic SPP and ESC/POS raster printing (GS v 0). Sp
 
 Spool accepts heights of 10–150 mm. The [roll width](README.md#printer-support) sets the allowed length for your printer.
 
-In **Printer → Loaded paper**, tap the roll, select a preset or enter both dimensions, then tap **Use this roll**. Choose the paper finish that matches the roll. A colored or transparent background helps you position the artwork. Only the dark parts of the design print.
+In **Printer → Loaded paper**, tap the roll, select a preset or enter both dimensions, then tap **Use this roll**. Choose the paper finish that matches the roll. Choose **Transparent** for a clear center and a glossy edge that follows the label shape. The dots behind the label help you position artwork. Only the dark parts of the design print.
 
 <p align="center">
   <a href="screenshots/1.14.0/pixel-printer.png"><img src="screenshots/1.14.0/pixel-printer.png" alt="M220 profile with model buttons, paper limits and Find printer" width="38%"></a>

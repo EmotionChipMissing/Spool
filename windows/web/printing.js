@@ -194,7 +194,8 @@ function refreshProof(){
     const factor=Math.min((area.getBoundingClientRect().width-40)/paper.width,(area.getBoundingClientRect().height-40)/paper.height);
     frame.className='proofFrame';
     frame.style.width=paper.width*factor+'px';frame.style.height=paper.height*factor+'px';
-    frame.style.background=stockStyle(doc[9]);frame.style.borderRadius=stock[3]&&!profile().continuous?'50%':'6px';
+    const round=stock[3]&&!profile().continuous;
+    paperSurface(frame,doc[9],round);frame.style.borderRadius=round?'50%':'6px';
     frame.append(paper);area.append(frame);
     el('density').textContent=dimensions(stock)+' · '+job.width+' × '+job.height+' px';
   }catch(e){issue=t(e.message);el('proof').textContent=issue;}

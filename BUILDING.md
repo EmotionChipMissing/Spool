@@ -1,6 +1,6 @@
 # Build Spool for Android
 
-This source builds **Spool 1.14.0** (`studio.spool.moi`, version code 23). The [user guide](GUIDE.md) covers pairing, paper sizes and printing. The public build includes 44 fonts, 145 templates and 144 reusable symbols.
+This source builds **Spool 1.14.1** (`studio.spool.moi`, version code 24). The [user guide](GUIDE.md) covers pairing, paper sizes and printing. The public build includes 44 fonts, 145 templates and 144 reusable symbols.
 
 ### Building the Windows app
 

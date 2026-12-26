@@ -166,7 +166,7 @@ function renderCards(){
       <div class="info"><strong>${esc(saved?d[0]:t(d[0]))}</strong><small>${saved&&library[i].template?t('Template')+' · ':''}${dimensions(d)}</small></div></button>`;
   }).join('')||`<div class="empty">${icon('bookmark')}<h2>${t(query?'No results':'No saved labels yet')}</h2><p>${t(query?'Search templates':'Your saved designs will appear here.')}</p>${button('templates','Templates','layout-grid','btn')}</div>`;
   if(saved)ids.forEach(async i=>{
-    let d=list[i],canvas=el('saved'+i);await loadPictures(d);canvas.width=d[1]*8;canvas.height=d[2]*8;drawDocument(canvas.getContext('2d'),d,1);
+    let d=list[i],canvas=el('saved'+i);await loadPictures(d);drawMiniature(canvas,d);
   });
 }
 const actions={

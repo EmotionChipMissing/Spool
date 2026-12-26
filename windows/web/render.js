@@ -4,8 +4,18 @@ const clamp=(v,l,h)=>Math.max(l,Math.min(h,v)), clone=structuredClone;
 const makeCanvas=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h});
 const stocks=['White','Rainbow stars','Blue stars','Transparent','Pink clouds','Mint clouds','Yellow','Khaki'];
 const stockStyle=n=>['#fff','url(content/stock/1.png) center/100% 100%','url(content/stock/2.png) center/100% 100%',
- 'repeating-conic-gradient(#fff 0% 25%,#dedde5 0% 50%) 0 0/24px 24px',
+ 'var(--gel-swatch)',
  'url(content/stock/4.png) center/100% 100%','url(content/stock/5.png) center/100% 100%','#fff562','#f6d2b8'][n||0];
+function paperSurface(node,finish,round){
+  node.classList.toggle('gel',finish===3);
+  node.classList.toggle('gelRound',finish===3&&!!round);
+  node.style.background=finish===3?'':stockStyle(finish);
+}
+function drawMiniature(canvas,design){
+  canvas.width=design[1]*8;canvas.height=design[2]*8;
+  if(design[9]===3)paperSurface(canvas,3,design[3]);
+  return drawDocument(canvas.getContext('2d'),design,1);
+}
 const images=new Map();
 async function loadPicture(src){
   if(images.has(src))return images.get(src);

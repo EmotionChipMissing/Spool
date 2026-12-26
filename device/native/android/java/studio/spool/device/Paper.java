@@ -26,18 +26,18 @@ public final class Paper implements MoiView {
         String mode;
         JSONArray config, before;
         String renderKey;
-        // Four 256 px photos plus one transparency grid share at most 1.25 MiB.
-        private static final android.util.LruCache<Integer,Bitmap> papers=new android.util.LruCache<>(5);
+        // The four stock photos share a 1 MiB cache. Clear film uses draw commands.
+        private static final android.util.LruCache<Integer,Bitmap> papers=new android.util.LruCache<>(4);
         Bitmap paperFace;
-        Shader checker;
+        GelFilm film;
         int textureFinish=-1;
-        final Matrix textureMatrix=new Matrix();
         final PorterDuffXfermode ink=new PorterDuffXfermode(PorterDuff.Mode.MULTIPLY);
         final Path outline=new Path();
         final RectF page=new RectF(), imageBounds=new RectF();
         float[] grid;
         boolean repaint;
         Raster raster;
+        Picture editorInk;
         float ox,oy,k,downX,downY,panX,panY;
         boolean resize,moved,zoom;
         int selected,last=-1;
@@ -152,7 +152,7 @@ public final class Paper implements MoiView {
             if(!key.equals(renderKey)){
                 raster=new Raster(getContext(),data.getJSONArray(1));
                 prepareStock(raster.finish);
-                raster.paint(config);
+                redrawInk();
                 renderKey=key;
                 repaint=false;
             }
@@ -183,28 +183,17 @@ public final class Paper implements MoiView {
         // zoom and recovery and stays separate from every printed pixel.
         void prepareStock(int finish) throws java.io.IOException {
             if(textureFinish==finish)return;
-            paperFace=null;checker=null;
-            if(finish>=1 && finish<=5){
-                Bitmap face=papers.get(finish);
-                if(face==null){
-                    if(finish==3){
-                        face=Bitmap.createBitmap(64,64,Bitmap.Config.ARGB_8888);
-                        Canvas grid=new Canvas(face);
-                        grid.drawColor(0xfffafaff);
-                        Paint block=new Paint();
-                        block.setColor(0xffdedfea);
-                        grid.drawRect(0,0,32,32,block);
-                        grid.drawRect(32,32,64,64,block);
-                    }else{
-                        try(java.io.InputStream input=getContext().getAssets().open("content/stock/"+finish+".png")){
-                            face=BitmapFactory.decodeStream(input);
-                        }
-                        if(face==null)throw new java.io.IOException("Unreadable paper preview");
+            paperFace=null;
+            film=finish==3?new GelFilm():null;
+            if(finish>=1 && finish<=5 && film==null){
+                paperFace=papers.get(finish);
+                if(paperFace==null){
+                    try(java.io.InputStream input=getContext().getAssets().open("content/stock/"+finish+".png")){
+                        paperFace=BitmapFactory.decodeStream(input);
                     }
-                    papers.put(finish,face);
+                    if(paperFace==null)throw new java.io.IOException("Unreadable paper preview");
+                    papers.put(finish,paperFace);
                 }
-                if(finish==3)checker=new BitmapShader(face,Shader.TileMode.REPEAT,Shader.TileMode.REPEAT);
-                else paperFace=face;
             }
             textureFinish=finish;
         }
@@ -212,14 +201,6 @@ public final class Paper implements MoiView {
             p.setFilterBitmap(true);
             if(paperFace!=null){
                 c.drawBitmap(paperFace,null,box,p);
-            }else if(checker!=null){
-                float scale=Math.max(.25f,k*.54f);
-                textureMatrix.setScale(scale,scale);
-                textureMatrix.postTranslate(box.left,box.top);
-                checker.setLocalMatrix(textureMatrix);
-                p.setShader(checker);
-                c.drawRect(box,p);
-                p.setShader(null);
             }else if(textureFinish==6||textureFinish==7){
                 p.setColor(textureFinish==6?0xfffff562:0xfff6d2b8);
                 c.drawRect(box,p);
@@ -229,9 +210,28 @@ public final class Paper implements MoiView {
         protected void onSizeChanged(int w,int h,int oldW,int oldH){
             grid=null;
         }
+        private void drawPreview(Canvas c,boolean tile,int fed){
+            float W=raster.width,H=raster.height;
+            stock(c,page);
+            if(fed>0){
+                p.setColor(0xffddd6f6);c.drawRect(ox,oy,ox+W*k,oy+fed*k,p);
+                p.setColor(0xffb7abe6);p.setStrokeWidth(dp);
+                for(float x=ox-fed*k;x<ox+W*k;x+=7*dp) line(x,oy,x+fed*k,oy+fed*k);
+                oy+=fed*k;
+            }
+            p.setFilterBitmap(tile);
+            imageBounds.set(ox,oy,ox+W*k,oy+H*k);
+            if(raster.finish!=0)p.setXfermode(ink);
+            c.drawBitmap(raster.image,null,imageBounds,p);
+            p.setXfermode(null);
+        }
+        void redrawInk(){
+            editorInk="edit".equals(mode)?raster.recordEditor():null;
+            if(editorInk==null)raster.paint(config);
+        }
         protected void onDraw(Canvas c){
             if(raster==null)return;
-            if(repaint){raster.paint(config);repaint=false;}
+            if(repaint){redrawInk();repaint=false;}
             drawCanvas=c;
             float w=getWidth(),h=getHeight(),W=raster.width,H=raster.height;
             boolean tile=mode.equals("tile"),edit=mode.equals("edit"),night=config.optBoolean(3);
@@ -241,6 +241,9 @@ public final class Paper implements MoiView {
             float maxX=Math.max(0,(k*W-w)/2+pad),maxY=Math.max(0,(k*H-h)/2+pad);
             panX=Math.max(-maxX,Math.min(maxX,panX));panY=Math.max(-maxY,Math.min(maxY,panY));
             ox=(w-W*k)/2+panX;oy=(h-(H+fed)*k)/2+panY;
+            // Match app/style.moi's tint inside the native view. The clear
+            // surface lets the same screen-space dots show through at any zoom.
+            if(film!=null&&!tile)c.drawColor(night?0xff302d3e:0xffefedf5);
             if(tile)c.rotate(raster.layers.length()%2==0?3:-3,w/2,h/2);
             else{
                 p.reset();p.setAntiAlias(true);p.setColor(night?0xff434050:0xffd5d3e2);
@@ -256,25 +259,40 @@ public final class Paper implements MoiView {
             float r=raster.round?page.width()/2:Math.min(page.height()*.09f,(tile?7:12)*dp);
             outline.rewind();outline.addRoundRect(page,r,r,Path.Direction.CW);
             p.reset();p.setAntiAlias(true);
+            if(film!=null){c.save();c.clipOutPath(outline);}
             for(int i=4;i>0;i--){
                 float spread=dp*i;
                 p.setColor(0x0916003a);
                 c.drawRoundRect(page.left-spread,page.top-spread*.35f,page.right+spread,page.bottom+spread*1.6f,r+spread,r+spread,p);
             }
-            p.setColor(Color.WHITE);c.drawPath(outline,p);
+            if(film!=null)c.restore();
+            p.setColor(Color.WHITE);
+            if(film==null)c.drawPath(outline,p);
             c.save();c.clipPath(outline);
-            stock(c,page);
-            if(fed>0){
-                p.setColor(0xffddd6f6);c.drawRect(ox,oy,ox+W*k,oy+fed*k,p);
-                p.setColor(0xffb7abe6);p.setStrokeWidth(dp);
-                for(float x=ox-fed*k;x<ox+W*k;x+=7*dp) line(x,oy,x+fed*k,oy+fed*k);
-                oy+=fed*k;
+            if(film!=null)film.draw(c,page,r,night);
+            if(edit){
+                // Group ink over white before multiplying onto clear film. This
+                // keeps image whites and inverted text transparent to the stock.
+                if(film!=null){
+                    p.setXfermode(ink);
+                    c.saveLayer(page,p);
+                    p.setXfermode(null);
+                    c.drawColor(Color.WHITE);
+                }
+                c.save();
+                c.translate(ox,oy);
+                c.scale(k,k);
+                c.drawPicture(editorInk);
+                c.restore();
+                if(film!=null)c.restore();
+                else{
+                    p.setXfermode(ink);
+                    stock(c,page);
+                    p.setXfermode(null);
+                }
+            }else{
+                drawPreview(c,tile,fed);
             }
-            p.setFilterBitmap(tile || edit);
-            imageBounds.set(ox,oy,ox+W*k,oy+H*k);
-            if(raster.finish!=0)p.setXfermode(ink);
-            c.drawBitmap(raster.image,null,imageBounds,p);
-            p.setXfermode(null);
             if(edit&&android.animation.ValueAnimator.areAnimatorsEnabled()&&!raster.round){
                 float fold=1-(android.os.SystemClock.uptimeMillis()-gleam)/400f;
                 if(fold>0){

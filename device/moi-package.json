@@ -1,6 +1,6 @@
 {
   "name": "spool-device",
-  "version": "1.14.5",
+  "version": "1.14.9",
   "native": {
     "abi": 2,
     "sdk": {
@@ -13,6 +13,7 @@
           "android/java/studio/spool/device/PrinterProfile.java",
           "android/java/studio/spool/device/LabelQueue.java",
           "android/java/studio/spool/device/Paper.java",
+          "android/java/studio/spool/device/GelFilm.java",
           "android/java/studio/spool/device/Raster.java",
           "android/java/studio/spool/device/Symbols.java",
           "android/java/studio/spool/device/ThemeWave.java",
@@ -35,6 +36,7 @@
           "android/java/studio/spool/device/PrinterProfile.java",
           "android/java/studio/spool/device/LabelQueue.java",
           "android/java/studio/spool/device/Paper.java",
+          "android/java/studio/spool/device/GelFilm.java",
           "android/java/studio/spool/device/Raster.java",
           "android/java/studio/spool/device/Symbols.java",
           "android/java/studio/spool/device/ThemeWave.java",

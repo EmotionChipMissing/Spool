@@ -40,7 +40,7 @@ final class Artwork {
         }
         return face;
     }
-    static void lettering(Raster r,Canvas c,JSONArray a,Paint p,float w,float h){
+    static void lettering(Raster r,Canvas c,JSONArray a,Paint p,float w,float h,boolean editor){
         JSONArray o=style(a);
         String s=digits(a.optString(1),o.optInt(4));
         int type=o.optInt(2),align=a.optInt(9,1),face=a.optInt(6);
@@ -55,8 +55,12 @@ final class Artwork {
         float radius=Math.min(w,h)*.438f;
         double arc=Math.toRadians(o.optInt(18,180));
         int W=Math.max(2,(int)(radius*arc*2)),H=Math.max(2,(int)(radius*.50));
-        Bitmap strip=Bitmap.createBitmap(W,H,Bitmap.Config.ARGB_8888);
+        // The mesh needs a bitmap. Give small curved labels extra samples in
+        // the editor without changing their arc, text metrics or proof.
+        int scale=editor?Math.max(1,Math.min(4,2048/W)):1;
+        Bitmap strip=Bitmap.createBitmap(W*scale,H*scale,Bitmap.Config.ARGB_8888);
         Canvas band=new Canvas(strip);
+        if(scale>1)band.scale(scale,scale);
         if(a.optBoolean(8))band.drawColor(Color.BLACK);
         band.translate(W*.026f,H*.06f);
         r.text(band,s,W*.948f,H*.88f,face,a.optBoolean(7),align,p);
@@ -160,12 +164,20 @@ final class Artwork {
         for(int j:new int[]{8,9,10,14,15,16,17})if(o.optInt(j)!=0)return true;
         return o.optInt(11)!=100||o.optInt(12)!=100;
     }
-    static void picture(Canvas c,Bitmap src,JSONArray a,float w,float h){
+    static void picture(Canvas c,Bitmap src,JSONArray a,float w,float h,boolean editor){
         JSONArray o=style(a);float sw=src.getWidth()/100f,sh=src.getHeight()/100f;
         int x=Math.min(src.getWidth()-1,(int)(o.optInt(9)*sw)),y=Math.min(src.getHeight()-1,(int)(o.optInt(10)*sh));
         int iw=Math.max(1,Math.round(o.optInt(11)*sw)),ih=Math.max(1,Math.round(o.optInt(12)*sh));
         float k=Math.min(w/iw,h/ih);
         int W=Math.max(1,Math.round(k*iw)),H=Math.max(1,Math.round(k*ih));
+        c.translate((w-W)/2,(h-H)/2);
+        clipMask(c,o,W,H);
+        // Keep the original samples for a crop or mask. Thermal effects such
+        // as ordered dithering still need their individual printer dots.
+        if(editor&&o.optInt(14)==0&&o.optInt(15)==0&&o.optInt(16)==0&&o.optInt(17)==0){
+            c.drawBitmap(src,new Rect(x,y,x+iw,y+ih),new RectF(0,0,W,H),new Paint(Paint.FILTER_BITMAP_FLAG));
+            return;
+        }
         String key=a.optString(1)+o.toString()+W+"/"+H;
         Bitmap bmp=processed.get(key);
         if(bmp==null){
@@ -174,7 +186,9 @@ final class Artwork {
             int[] p=new int[W*H];bmp.getPixels(p,0,W,0,0,W,H);tone(p,W,H,o);bmp.setPixels(p,0,W,0,0,W,H);
             processed.put(key,bmp);
         }
-        c.translate((w-W)/2,(h-H)/2);
+        c.drawBitmap(bmp,0,0,null);
+    }
+    private static void clipMask(Canvas c,JSONArray o,int W,int H){
         Path path=new Path();
         switch(o.optInt(8)){
             case 1:path.addOval(0,0,W,H,Path.Direction.CW);break;
@@ -182,6 +196,6 @@ final class Artwork {
             case 3:path.moveTo(W/2f,0);path.lineTo(W,H/2f);path.lineTo(W/2f,H);path.lineTo(0,H/2f);path.close();break;
             default:path.addRect(0,0,W,H,Path.Direction.CW);
         }
-        c.clipPath(path);c.drawBitmap(bmp,0,0,null);
+        c.clipPath(path);
     }
 }

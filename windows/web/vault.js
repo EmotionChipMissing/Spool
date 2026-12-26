@@ -132,7 +132,7 @@ async function showHistory(){
   (historyList.length?button('forgetRuns','Clear history','trash-2','link'):t('No prints yet')),610);
  for(let i=0;i<historyList.length;i++){
    const r=historyList[i],v=el('history'+i);if(!v)break;
-   await loadPictures(r.doc);v.width=r.doc[1]*8;v.height=r.doc[2]*8;drawDocument(v.getContext('2d'),r.doc,1);
+   await loadPictures(r.doc);drawMiniature(v,r.doc);
  }
 }
 async function reprint(i){

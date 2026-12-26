@@ -117,9 +117,10 @@ async function selfTest(){
   el('updates-check').click();
   check(enabled('check')!==previousEnabled&&el('updates-download').disabled===previousEnabled,'Daily update preference persists and controls automatic downloads');
   el('updates-check').click();click('news');await capture('news');
+  check(el('newsPane').textContent.includes('Clear film previews'),'Clear film release notes');
   check(!!el('newsPane')&&!el('updatePane'),'What’s new reopens from Updates');click('close');
   check(localStorage.getItem('updates.seen')===updater.version,'Update notes acknowledged');
-  Object.assign(updater,{phase:'downloading',item:{version:'1.14.0',size:51525678,unmetered:true},percent:56});
+  Object.assign(updater,{phase:'downloading',item:{version:'1.14.2',size:51525678,unmetered:true},percent:56});
   click('updates');check(el('upBar').value===56,'Background download progress');
   click('close');check(!dialog.open&&updater.phase==='downloading','Later keeps background download running');
   updater.phase='ready';click('updates');await capture('update-ready');
@@ -134,6 +135,42 @@ async function selfTest(){
   symbolDialog('symbol');await capture('symbols');fire('symbolSearch','resistor');await pause(390);check(!!$('#symbols button')&&!$('.departing'),'Symbol search animation settles');close();sizeDialog(false);click('stock:1');await applySize();
   check(doc[9]===1,'Paper selection');await capture('rainbow');
   leave();current='M220';fa=night=false;home();
+  for(const dark of [false,true]){
+    const theme=dark?'dark':'light';
+    night=dark;home();
+    await editDocument(clone(catalog.templates[0]));
+    const pixels=()=>proof(doc,profile(),prefsPrint);
+    const before=pixels();
+    sizeDialog(false);click('stock:3');await applySize();
+    const after=pixels();
+    check(!!$('#sheet.gel:not(.gelRound)')&&after.paper.toDataURL()===before.paper.toDataURL()&&
+      after.job.bits===before.job.bits,'Clear rectangular film leaves PNG and thermal dots unchanged, '+theme);
+    await capture('gel-'+theme+'-rect',[1160,810],700);
+    sizeDialog(false);click('type:round');click('preset:20-20');await applySize();
+    check(!!$('#sheet.gelRound')&&getComputedStyle(el('sheet'),'::before').backgroundImage.includes('clear-round.svg'),'Clear circle highlights, '+theme);
+    const miniature=makeCanvas(1,1);
+    drawMiniature(miniature,doc);
+    check(miniature.classList.contains('gelRound')&&miniature.width===160,'Clear film miniature, '+theme);
+    await capture('gel-'+theme+'-round',[1160,810],650);
+    click('in');click('in');
+    check(el('canvas').width>=el('sheet').clientWidth,'Clear editor respects display zoom, '+theme);
+    click('fit');
+    const round=pixels();
+    printDialog();
+    check(!!$('.proofFrame.gelRound')&&presentProof.job.bits===round.job.bits,'Clear round proof, '+theme);
+    if(dark)await capture('gel-proof');
+    close();sizeDialog(false);click('stock:0');await applySize();
+    check(!$('#sheet.gel')&&!$('#sheet.gelRound')&&pixels().job.bits===round.job.bits,'Changing stock clears film only, '+theme);
+    leave();
+  }
+  fa=true;night=false;home();
+  showNews();
+  check(el('newsPane').textContent.includes('پیش‌نمایش برچسب شفاف'),'Persian clear film release notes');
+  await capture('news-fa');close();
+  await editDocument(clone(catalog.templates[0]));
+  sizeDialog(false);click('stock:3');await applySize();
+  await capture('gel-light-rect-fa',[1160,810],660);
+  leave();fa=false;home();
   click('new');click('preset:50-25');await applySize();addKind('text','Sample');check(doc[2]===25&&layer()[1]==='Sample','Blank design');
   leave();home();await capture('small');
   const photo=clone(catalog.templates[2]);

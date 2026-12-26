@@ -1,4 +1,4 @@
-# Spool for Windows · 1.14.0
+# Spool for Windows · 1.14.1
 
 [Download the x64 ZIP](https://github.com/EmotionChipMissing/Spool/releases/latest/download/Spool-Windows-x64-signed.zip) · [Read online with screenshots](https://github.com/EmotionChipMissing/Spool/blob/main/windows/README.md) · [Android guide](https://github.com/EmotionChipMissing/Spool/blob/main/GUIDE.md) · [Project format](https://github.com/EmotionChipMissing/Spool/blob/main/PROJECTS.md#file-format-for-developers)
 
@@ -28,7 +28,7 @@ The public **Spool-Windows-x64-signed.zip** includes an executable self-signed b
 
 1. **Connect.** Pair the printer in Windows Bluetooth settings and close other apps using it. In Spool, select **Printer**, check the model, choose a **Destination** and click **Apply**. Recognized names can change the selected model. For an M220 named Q198, choose **Bluetooth · M220 · Q198…** and use **Check connection** to read the paper mode without feeding a label.
 2. **Choose a starting point.** Click **Create label** for blank paper or search the 145 templates. Press and hold a template or saved design for a larger preview, then click **Edit**. Use the sidebar collections to narrow the results.
-3. **Set the paper.** **Height** follows the feed and **Length** runs across the roll. A drawer label that feeds 25 mm and measures 50 mm across uses **Height 25 × Length 50 mm**. Select the shape and paper color. You can reopen **Paper** in the editor.
+3. **Set the paper.** **Height** follows the feed and **Length** runs across the roll. A drawer label that feeds 25 mm and measures 50 mm across uses **Height 25 × Length 50 mm**. Select the shape and paper color. You can reopen **Paper** in the editor. Choose **Transparent** to preview a clear label with a glossy edge. Zoom in to inspect the text and barcode. The reflection stays out of prints and PNGs.
 4. **Edit.** Use the left panel to add text, images, codes, shapes, symbols and artwork. Click an object or its layer row. The right panel shows its settings. Drag the selection to move it and use the corner handle to resize.
 5. **Save.** Press **Ctrl+S** and name the design. Check **Save as template** for a reusable starting point. Spool defaults to saving a copy when you open one of your templates. Press **Ctrl+P** to [preview the result](#preview-and-print).
 

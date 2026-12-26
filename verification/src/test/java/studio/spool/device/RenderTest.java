@@ -117,14 +117,17 @@ public class RenderTest {
             assertArrayEquals(reference,render(2).packet);
         }
     }
-    @Test public void stockFollowsPageAndStaysOutOfTheInk() throws Exception {
+    private static Paper.Sheet makeSheet(){
         Activity activity=Robolectric.buildActivity(Activity.class).setup().get();
-        Paper.Sheet view=new Paper.Sheet(activity,new MoiView.Channel(){
+        return new Paper.Sheet(activity,new MoiView.Channel(){
             public boolean emit(String k,String s){return true;}
             public boolean alive(){return true;}
             public boolean onUi(Runnable r){r.run();return true;}
             public void ready(boolean flag){assertTrue(flag);}
         });
+    }
+    @Test public void stockFollowsPageAndStaysOutOfTheInk() throws Exception {
+        Paper.Sheet view=makeSheet();
         view.layout(0,0,512,512);
         Bitmap preview=Bitmap.createBitmap(512,512,Bitmap.Config.ARGB_8888);
         java.util.Set<Integer> centers=new java.util.HashSet<>();
@@ -134,7 +137,10 @@ public class RenderTest {
             preview.eraseColor(Color.TRANSPARENT);
             view.draw(new Canvas(preview));
             centers.add(preview.getPixel(256,256));
-            assertEquals(Color.WHITE,view.raster.image.getPixel(200,200));
+            Bitmap ink=Bitmap.createBitmap(400,400,Bitmap.Config.ARGB_8888);
+            ink.eraseColor(Color.WHITE);
+            new Canvas(ink).drawPicture(view.editorInk);
+            assertEquals(Color.WHITE,ink.getPixel(200,200));
             if(i==1||i==2||i==4||i==5){
                 assertNotNull(view.paperFace);
                 assertEquals(256,view.paperFace.getWidth());
@@ -143,6 +149,80 @@ public class RenderTest {
             }
         }
         assertEquals(8,centers.size());
+    }
+    @Test public void clearFilmTracksThemeAndLetsWorkspaceDotsThrough() throws Exception {
+        Paper.Sheet view=makeSheet();
+        view.layout(0,0,512,512);
+        Bitmap screen=Bitmap.createBitmap(512,512,Bitmap.Config.ARGB_8888);
+        JSONArray d=designs.getJSONArray(0).put(1,20).put(2,20).put(3,true).put(4,new JSONArray()).put(9,3);
+        JSONArray cfg=new JSONArray().put("edit").put(d).put(-1).put(true);
+        view.sync(cfg);
+        view.draw(new Canvas(screen));
+        GelFilm film=view.film;
+        assertNotNull(film);
+        int middle=Color.red(screen.getPixel(256,256));
+        int background=Color.red(screen.getPixel(3,3));
+        assertTrue(background<middle&&middle<155);
+        int dot=Math.round(view.dp*8*(1+2*Math.round((256/view.dp-8)/16)));
+        assertTrue(Color.red(screen.getPixel(dot,dot))>Color.red(screen.getPixel(dot+3,dot)));
+        view.sync(cfg.put(3,false));
+        view.draw(new Canvas(screen));
+        assertSame(film,view.film);
+        assertTrue(Color.red(screen.getPixel(256,256))>middle+60);
+        view.sync(cfg.put(1,d.put(9,0)));
+        assertNull(view.film);
+        view.draw(new Canvas(screen));
+        assertEquals(Color.WHITE,screen.getPixel(256,256));
+    }
+    @Test public void smallEditorUsesScreenDetailAcrossStockAndZoom() throws Exception {
+        Paper.Sheet view=makeSheet();
+        view.layout(0,0,1168,1168);
+        Bitmap screen=Bitmap.createBitmap(1168,1168,Bitmap.Config.ARGB_8888);
+        Paper.Sheet blank=makeSheet();
+        blank.layout(0,0,1168,1168);
+        Bitmap stock=Bitmap.createBitmap(1168,1168,Bitmap.Config.ARGB_8888);
+        JSONArray d=designs.getJSONArray(0).put(1,20).put(2,20).put(3,true);
+        // Same centered fit as switching Parts bin from 50 x 30 to a 20 mm circle.
+        double scale=160/Math.hypot(400,240);
+        for(int i=0;i<d.getJSONArray(4).length();i++){
+            JSONArray layer=d.getJSONArray(4).getJSONArray(i);
+            for(int j=2;j<=5;j++)layer.put(j,Math.max(2,Math.round(layer.getDouble(j)*scale+
+                (j==2?80-200*scale:j==3?80-120*scale:0))));
+        }
+        byte[] before=null;
+        for(int finish:new int[]{0,3,1,3}){
+            d.put(9,finish);
+            JSONArray cfg=new JSONArray().put("edit").put(d).put(-1).put(true);
+            view.sync(cfg);
+            assertTrue(view.raster.smallText);
+            assertNull(view.raster.problem);
+            Picture commands=view.editorInk;
+            for(boolean zoom:new boolean[]{false,true}){
+                view.sync(cfg.put(8,zoom));
+                view.draw(new Canvas(screen));
+                assertSame(commands,view.editorInk);
+                // The barcode must have hard transitions even at 7x magnification.
+                JSONArray bg=new JSONArray(cfg.toString());
+                bg.getJSONArray(1).put(4,new JSONArray());
+                blank.sync(bg);
+                blank.draw(new Canvas(stock));
+                int y=Math.round(view.oy+94*view.k),edges=0,intermediate=0;
+                for(int x=80;x<1088;x++){
+                    int red=Color.red(screen.getPixel(x,y));
+                    if(red>0&&screen.getPixel(x,y)!=stock.getPixel(x,y))intermediate++;
+                    // A dark sheet can be much dimmer than 180. Count direct
+                    // transitions to/from black and require every non-ink pixel
+                    // to exactly match the paper beneath it.
+                    if(x>80&&(red==0)!=(Color.red(screen.getPixel(x-1,y))==0))edges++;
+                }
+                assertTrue("unfiltered bar edges "+edges,edges>15);
+                assertEquals("blurred bars on finish "+finish+" zoom="+zoom,0,intermediate);
+            }
+            Raster proof=render(0);
+            assertEquals(160,proof.image.getWidth());
+            if(before==null)before=proof.packet;
+            assertArrayEquals(before,proof.packet);
+        }
     }
     @Test public void advisoryRespondsToFittingWithoutBlockingPrint() throws Exception {
         JSONArray text=designs.getJSONArray(50).getJSONArray(4).getJSONArray(6);

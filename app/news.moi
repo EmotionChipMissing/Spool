@@ -8,7 +8,7 @@
     moi/layout)
 
   ;; Keep notes in the installed app so they match the build even offline.
-  (def notes-version "1.14.0")
+  (def notes-version "1.14.1")
 
   (defn star [x y r]
     (canvas/translate x y (fn []
@@ -40,14 +40,14 @@
               (rect (if s.fa 0 (- width 70)) 9 70 30 15 (tint s))
               (center (if s.fa 35 (- width 35)) 24 notes-version 14 (accent s) 60)))
           (paint :intro 32 (fn [width h]
-              (title 0 16 (tr s "Tools for your workbench") 16 (ink s) width)))
-          (small s :once (tr s "Generate resistor, IC and battery labels."))
-          (small s :revisit (tr s "Choose Tools for drawing and text layouts."))
+              (title 0 16 (tr s "Clear film previews") 16 (ink s) width)))
+          (small s :once (tr s "Choose Transparent paper."))
+          (small s :revisit (tr s "See the dots through the film."))
           (gap :before-layout 12)
           (paint :type 32 (fn [width h]
-              (title 0 16 (tr s "Take your designs with you") 16 (ink s) width)))
-          (small s :pick (tr s "Transfer a .spool file or back up Saved."))
-          (small s :filter (tr s "Reprint from history and recover drafts."))))))
+              (title 0 16 (tr s "Sharper small labels") 16 (ink s) width)))
+          (small s :pick (tr s "Zoom in to check text and barcodes."))
+          (small s :filter (tr s "Only the artwork prints or exports."))))))
   (defn news-dialog [s available-width available-height]
     (let* [w (max 1 (min 394 (- available-width 32)))
         h (max 1 (min 460 (- available-height 24)))

@@ -111,13 +111,21 @@ async function editDocument(design,id=''){
   watch?.disconnect();watch=new ResizeObserver(()=>{if(doc)layoutPage();});watch.observe($('.scroll'));
   refresh();mark(false);animateArrival();
 }
-function layoutPage(){
+let editorDensity=2;
+function layoutPage(refreshInk=false){
   const root=$('.scroll'),sheet=el('sheet');
   const scale=zoom*Math.min((root.clientWidth-65)/(8*doc[1]),(root.clientHeight-70)/(8*doc[2]),2.35);
   sheet.style.width=(doc[1]*8*scale)+'px';sheet.style.height=(doc[2]*8*scale)+'px';
-  sheet.style.borderRadius=doc[3]?'50%':'8px';sheet.style.background=stockStyle(doc[9]);
+  sheet.style.borderRadius=doc[3]?'50%':'8px';paperSurface(sheet,doc[9],doc[3]);
   drawRulers();el('factor').textContent=Math.round(zoom*100)+'%';
-  outline();
+  // Keep tiny labels crisp on zoom and high-DPI displays without allocating
+  // a huge backing canvas on long rolls. Proofs use the printer's own scale.
+  const limit=Math.floor(4096/(8*Math.max(doc[1],doc[2])));
+  const density=clamp(Math.ceil(scale*devicePixelRatio),2,limit);
+  if(refreshInk||density!==editorDensity){
+    editorDensity=density;
+    paint(refreshInk);
+  }else outline();
 }
 function outline(){
   const a=layer(),box=el('selection');box.hidden=!a||invisible(a);box.classList.toggle("fixed",locked(a));
@@ -125,9 +133,9 @@ function outline(){
   const x=100/(8*doc[1]),y=100/(8*doc[2]);
   Object.assign(box.style,{left:a[2]*x+'%',top:a[3]*y+'%',width:a[4]*x+'%',height:a[5]*y+'%'});
 }
-function paint(){
-  scheduleDraft();
-  const canvas=el('canvas'),k=drag?1:2;
+function paint(save=true){
+  if(save)scheduleDraft();
+  const canvas=el('canvas'),k=drag?1:editorDensity;
   canvas.width=doc[1]*8*k;canvas.height=doc[2]*8*k;
   const issue=drawDocument(canvas.getContext('2d'),doc,k);
   el('issue').textContent=t(issue);outline();
@@ -139,7 +147,7 @@ function renderLayers(){
 function refresh(){
   el('name').value=doc[0];
   el('paper').innerHTML=`<i class="paperdot" style="background:${stockStyle(doc[9])}"></i>${dimensions(doc)} ${icon('chevron-down')}`;
-  layoutPage();paint();renderLayers();inspector();
+  layoutPage(true);renderLayers();inspector();
 }
 function select(i){if(i!==selected)reference=-1;selected=i;outline();renderLayers();inspector();}
 function beginDrag(e){

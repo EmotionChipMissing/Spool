@@ -84,16 +84,7 @@ final class Raster {
             path.addOval(0,0,width,height,Path.Direction.CW);
             c.clipPath(path);
         }
-        problem=null;smallText=false;
-        for(int i=0;i<layers.length();i++){
-            int save=c.save();
-            try{if(!Artwork.flag(layers.optJSONArray(i),1))draw(c,layers.optJSONArray(i));}
-            catch(IllegalArgumentException ex){
-                problem=ex.getMessage()!=null&&ex.getMessage().startsWith("Import ")?ex.getMessage():"Check the size or contents of the code.";
-            }
-            catch(Exception e){ problem=e instanceof IOException?"Image unavailable. Reinsert it before printing.":"Check the size or contents of the code."; }
-            finally{c.restoreToCount(save);}
-        }
+        drawLayers(c,false);
         if(proof && problem==null){
             int fed=config.optInt(7);
             if(width>8*spec.paperMm||fed<0||fed>150||height+fed*8>1200||((round||spec!=PrinterProfile.P220)&&fed>0)){
@@ -115,7 +106,28 @@ final class Raster {
         if(r.packet==null || r.problem!=null) throw new IllegalArgumentException(r.problem);
         return r;
     }
-    void draw(Canvas c,JSONArray a) throws Exception {
+    // Record draw commands in document units. The view plays them at screen
+    // resolution, including during zoom, without enlarging a printer bitmap.
+    Picture recordEditor(){
+        Picture picture=new Picture();
+        Canvas canvas=picture.beginRecording(width,height);
+        try{drawLayers(canvas,true);}
+        finally{picture.endRecording();}
+        return picture;
+    }
+    private void drawLayers(Canvas c,boolean editor){
+        problem=null;smallText=false;
+        for(int i=0;i<layers.length();i++){
+            int save=c.save();
+            try{if(!Artwork.flag(layers.optJSONArray(i),1))draw(c,layers.optJSONArray(i),editor);}
+            catch(IllegalArgumentException ex){
+                problem=ex.getMessage()!=null&&ex.getMessage().startsWith("Import ")?ex.getMessage():"Check the size or contents of the code.";
+            }
+            catch(Exception e){ problem=e instanceof IOException?"Image unavailable. Reinsert it before printing.":"Check the size or contents of the code."; }
+            finally{c.restoreToCount(save);}
+        }
+    }
+    private void draw(Canvas c,JSONArray a,boolean editor) throws Exception {
         String kind=a.optString(0),v=a.optString(1);
         int turns=a.optInt(11);
         float bw=(float)a.optDouble(4),bh=(float)a.optDouble(5);
@@ -129,18 +141,18 @@ final class Raster {
         JSONArray crop=a.optJSONArray(12);
         if(crop!=null || kind.equals("picture")){
             Bitmap src=bitmap(crop!=null?"nidec":v);
-            if(crop==null&&Artwork.editedPicture(a)){Artwork.picture(c,src,a,w,h);return;}
+            if(crop==null&&Artwork.editedPicture(a)){Artwork.picture(c,src,a,w,h,editor);return;}
             Rect r=crop==null?new Rect(0,0,src.getWidth(),src.getHeight()):
                 new Rect(crop.optInt(0),crop.optInt(1),crop.optInt(0)+crop.optInt(2),crop.optInt(1)+crop.optInt(3));
             float k=Math.min(w/r.width(),h/r.height()),x=(w-r.width()*k)/2,y=(h-r.height()*k)/2;
-            p.setFilterBitmap(crop==null);
+            p.setFilterBitmap(editor||crop==null);
             c.drawBitmap(src,r,new RectF(x,y,w-x,h-y),p);
         }else if(kind.equals("text")){
             float pad=a.optBoolean(8)&&!arc?Math.min(w,h)*.1f:0;
             c.translate(pad,pad);
             // Optional tracking, in hundredths of an em. Old documents retain their metrics.
             if(a.length()>13 || a.optInt(6)==3)p.setLetterSpacing(a.optInt(13,5)/100f);
-            Artwork.lettering(this,c,a,p,w-2*pad,h-2*pad);
+            Artwork.lettering(this,c,a,p,w-2*pad,h-2*pad,editor);
         }else if(kind.equals("shape")){
             if(v.equals("Lancet")||v.equals("Coffin")||v.equals("Plaque")||v.equals("Wax seal")){
                 c.scale(w/100,h/100);
