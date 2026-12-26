@@ -89,7 +89,7 @@ function show(title,html,width=480){
   if(!dialog.open)dialog.showModal();
   dialog.scrollTop=0;
 }
-function close(){if(!printing){dialog.close();dialog.innerHTML='';}}
+function close(){if(!printing&&updater.phase!=='install'){dismissUpdate();dialog.close();dialog.innerHTML='';}}
 dialog.addEventListener('cancel',e=>{e.preventDefault();close();});
 let timer;
 function toast(message){
@@ -126,6 +126,7 @@ function home(next='Home',filter='All',batch=false){
     <div class="legend">${t('Collections')}</div>
     ${groups.map((g,i)=>nav('group:'+i,g,['package','cpu','radio','moon'][i],g===group,[50,50,30,15][i])).join('')}
     <div class="foot stack">
+      ${nav('updates','Updates','refresh-cw',false)}
       ${nav('printer','Printer','printer',false,current)}
       <div class="flex">${button('lang',fa?'English':'فارسی','','grow btn') }${ib('night',night?'sun':'moon',night?'Light mode':'Dark mode')}</div>
     </div></aside>
@@ -143,7 +144,7 @@ function home(next='Home',filter='All',batch=false){
     </div></main></div>`;
   el('find').oninput=e=>{query=e.target.value.trim().toLowerCase();moveResults("cards",renderCards);};
   el('find').onkeydown=e=>{if(e.key==='Enter')$('#cards button')?.click();};
-  renderCards();
+  renderCards();updateNav();
 }
 const featuredIds=[50,2,1,115,3,100,0,53,60,120,110,123];
 function renderCards(){
@@ -196,7 +197,9 @@ async function start(){
     req.onupgradeneeded=()=>req.result.createObjectStore('designs',{keyPath:'id'});
     req.onsuccess=()=>ok(req.result);req.onerror=()=>fail(req.error);
   });
+  const returning=localStorage.getItem('prefs')!==null;
   await reload();home();
+  await startUpdates(init.version,returning);
   if(testing)await selfTest();
 }
 window.addEventListener('DOMContentLoaded',()=>start().catch(e=>{

@@ -111,6 +111,22 @@ async function selfTest(){
     check(picked==='M220'&&pickTarget().model===picked,'Detected an installed M220 and selected its matching profile');
   }
   await capture('printer',[990,675]);close();leave();
+  click('updates');
+  check(!!el('updatePane')&&/^\d+\.\d+\.\d+$/.test(updater.version),'App updates shows installed version');
+  const previousEnabled=enabled('check');
+  el('updates-check').click();
+  check(enabled('check')!==previousEnabled&&el('updates-download').disabled===previousEnabled,'Daily update preference persists and controls automatic downloads');
+  el('updates-check').click();click('news');await capture('news');
+  check(!!el('newsPane')&&!el('updatePane'),'What’s new reopens from Updates');click('close');
+  check(localStorage.getItem('updates.seen')===updater.version,'Update notes acknowledged');
+  Object.assign(updater,{phase:'downloading',item:{version:'1.14.0',size:51525678,unmetered:true},percent:56});
+  click('updates');check(el('upBar').value===56,'Background download progress');
+  click('close');check(!dialog.open&&updater.phase==='downloading','Later keeps background download running');
+  updater.phase='ready';click('updates');await capture('update-ready');
+  check(!!$('[data-act="installUpdate"]')&&!el('upBar'),'Verified update offers restart');
+  click('close');fa=night=true;home();click('updates');await capture('update-fa',[950,660]);
+  check(dialog.scrollWidth<=dialog.clientWidth&&$('[data-act="installUpdate"]').textContent.includes('نصب'),'Persian update actions fit');
+  click('close');Object.assign(updater,{phase:'idle',item:null});fa=night=false;home();
   fa=night=true;home('Templates','Electronics');await capture('fa-small');click('night');if(themeTransition){await themeTransition.ready;await capture('fa-wave',undefined,98);await themeTransition.finished;}check(!night&&fa,'Mirrored light mode switch');click('night');if(themeTransition)await themeTransition.finished;
   await editDocument(clone(catalog.templates[50]));select(5);fire('value','مقاومت ۱۰ کیلو');await capture('fa-editor');
   check($('[data-act="place:left"]').getBoundingClientRect().left<$('[data-act="place:right"]').getBoundingClientRect().left&&el('inspect').scrollWidth<=el('inspect').clientWidth,'Farsi alignment controls use physical directions and fit');

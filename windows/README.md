@@ -1,8 +1,20 @@
-# Spool for Windows · 1.12.2
+# Spool for Windows · 1.13.0
 
 Extract the entire ZIP into a folder, then open **Spool.exe**. Keep the **web** folder beside it. The app includes the .NET runtime and uses [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). No administrator access, phone or cloud account is required.
 
 The public **Spool-Windows-x64-signed.zip** includes an executable self-signed by **EmotionChipMissing**. Windows may show an untrusted publisher warning. [Verify the entire archive with GitHub](https://github.com/EmotionChipMissing/Spool/blob/main/windows/signing/README.md) before extracting it. You do not need to install a certificate.
+
+## App updates
+
+If you use 1.12.2, close Spool, extract this version to a new folder you can write to, and open **Spool.exe**. Your library stays in your Windows profile.
+
+- Open **Updates → Check now** to check manually. Spool checks GitHub daily by default and downloads on connections Windows identifies as unmetered. Both options have switches.
+- Choose **Later** to keep working or **Install and restart** to apply a verified update. Keep other copies of Spool closed. Automatic prompts wait until you’re on Home, away from printing and editing.
+- **What’s new** appears after an update. Reopen it from **Updates**. If your folder is read-only, extract a [fresh ZIP](https://github.com/EmotionChipMissing/Spool/releases) into a writable folder.
+
+Checks and downloads send ordinary network information such as your IP address to GitHub and its download servers. Labels, photos, batch lists and printer details stay local. The app verifies the publisher’s signed update record, version, ZIP size and SHA-256 before installation. Windows trust settings are unchanged.
+
+برای بررسی دستی نسخهٔ جدید، در نوار کناری **به‌روزرسانی ← بررسی اکنون** را انتخاب کنید. اگر اینترنت بدون محدودیت باشد، نسخهٔ جدید به‌صورت خودکار دانلود می‌شود. برای نصب روی **نصب و راه‌اندازی دوباره** بزنید یا با انتخاب **بعداً** به کارتان ادامه دهید.
 
 ## Your first label
 
@@ -28,7 +40,7 @@ Bluetooth printing was tested on a Phomemo M220 (Q198). Other profiles and Windo
 | M02S | Continuous, 53 mm roll | 48 mm design on a 576-dot head | 300 |
 | Meva TP-P300 | Continuous, 80 mm roll | 72 mm | 203 |
 
-The app accepts heights from 10 to 150 mm. Continuous rolls use a centered design area and manual tearing. The M02S narrow 15 and 25 mm rolls require a separate alignment method and are outside this release. The Windows edition does not include Android’s M220 first-label recovery, custom IRANSans import or automatic updater.
+The app accepts heights from 10 to 150 mm. Continuous rolls use a centered design area and manual tearing. The M02S narrow 15 and 25 mm rolls require a separate alignment method and are outside this release. Android’s M220 first-label recovery and custom IRANSans import are available on Android only.
 
 ## Language
 

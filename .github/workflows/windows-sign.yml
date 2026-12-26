@@ -32,6 +32,8 @@ jobs:
         shell: pwsh
         run: |
           '{"sdk":{"version":"10.0.405","rollForward":"disable"}}' | Set-Content global.json -Encoding ascii
+          dotnet run --project windows/verification/UpdateTests.csproj -c Release
+          if ($LASTEXITCODE) { throw 'Windows update checks failed' }
           ./windows/build.ps1 -Locked
           if (git status --porcelain --untracked-files=no) { throw 'Build modified source files' }
       - name: Package candidate for local testing

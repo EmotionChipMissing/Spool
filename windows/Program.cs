@@ -11,6 +11,7 @@ static class Program
     internal static int Result;
     [STAThread] static int Main(string[] args)
     {
+        if(args is ["--apply-update"])return UpdateInstaller.RunWorker();
         Test=args.Contains("--self-test");
         ApplicationConfiguration.Initialize();
         try{
@@ -20,6 +21,7 @@ static class Program
                 File.WriteAllText(Path.Combine(Checks,"result.txt"),"Checks incomplete");
                 Printing.Verify();
             }
+            if(!Test)_=Task.Run(UpdateInstaller.CleanCache);
             Application.Run(new Studio());
         }catch(Exception e){Fail(e);}
         return Result;
@@ -37,7 +39,9 @@ sealed class Studio:Form
     static readonly JsonSerializerOptions serializer=new(){PropertyNamingPolicy=JsonNamingPolicy.CamelCase};
     List<Target> targets=[];
     CancellationTokenSource? active;
-    bool modified;
+    readonly WindowsUpdates updates=new();
+    CancellationTokenSource? updateTask;
+    bool modified,updating,allowExit;
     CoreWebView2 Core=>browser.CoreWebView2;
     public Studio(){
         Text="Spool"; BackColor=Color.FromArgb(249,248,253);
@@ -50,8 +54,10 @@ sealed class Studio:Form
         Controls.Add(browser);
         DpiChanged+=(_,e)=>ScaleBrowser(e.DeviceDpiNew);
         Shown+=Initialize;
+        FormClosed+=(_,_)=>updateTask?.Cancel();
         FormClosing+=(_,e)=>{
-            if(Program.Test)return;
+            if(Program.Test||allowExit)return;
+            if(updating){e.Cancel=true;return;}
             if(active!=null){e.Cancel=true;MessageBox.Show(this,"Wait for the current label to finish or stop the batch.","Spool");}
             else if(modified && MessageBox.Show(this,"Discard your unsaved edits?","Spool",MessageBoxButtons.YesNo,
                     MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)e.Cancel=true;
@@ -86,7 +92,7 @@ sealed class Studio:Form
         } catch(Exception e){Program.Fail(e);Close();}
     }
     void Post(object message){
-        if(!IsDisposed)Core.PostWebMessageAsJson(JsonSerializer.Serialize(message,serializer));
+        if(!IsDisposed&&!Disposing&&!allowExit&&browser.CoreWebView2!=null)Core.PostWebMessageAsJson(JsonSerializer.Serialize(message,serializer));
     }
     async void Message(object? sender,CoreWebView2WebMessageReceivedEventArgs args){
         if(args.Source!=Origin+"/index.html")return;
@@ -96,8 +102,42 @@ sealed class Studio:Form
             var msg=json.RootElement;
             id=msg.GetProperty("id").GetInt32();
             void Reply(object? value)=>Post(new{id,value});
+            if(updating)throw new InvalidOperationException();
             switch(msg.GetProperty("op").GetString()){
-                case "init": Reply(new{models=Profile.Models,test=Program.Test});break;
+                case "init": Reply(new{models=Profile.Models,test=Program.Test,version=WindowsPackage.Current});break;
+                case "update":
+                    if(Program.Test||updating||updateTask!=null)throw new InvalidOperationException();
+                    var command=msg.GetProperty("command").GetString();
+                    updateTask=new();
+                    try{
+                        var cancel=updateTask.Token;
+                        switch(command){
+                            case "cached":
+                                var cache=await Task.Run(updates.Ready,cancel);
+                                Reply(cache==null?null:new{cache.Version,cache.Size,ready=true});break;
+                            case "check":
+                                Reply(await Task.Run(()=>updates.Check(cancel),cancel));break;
+                            case "download":
+                                var auto=msg.GetProperty("automatic").GetBoolean();
+                                var progress=new Progress<int>(n=>Post(new{updateProgress=n}));
+                                await Task.Run(()=>updates.Download(progress,auto,cancel),cancel);
+                                Reply(true);break;
+                            case "install":
+                                if(active!=null||modified)throw new InvalidOperationException();
+                                updating=true;
+                                try{
+                                    await UpdateInstaller.Start(msg.GetProperty("version").GetString()!,msg.GetProperty("fa").GetBoolean());
+                                    allowExit=true;
+                                    Close();
+                                }catch{updating=false;throw;}
+                                break;
+                            default:throw new InvalidOperationException();
+                        }
+                    }catch(Exception e){
+                        Post(new{id,error=e is InvalidDataException or System.Security.Cryptography.CryptographicException or JsonException or FormatException?"verification":command=="install"?"install":"network"});
+                    }finally{updateTask.Dispose();updateTask=null;}
+                    break;
+                case "cancelUpdate":updateTask?.Cancel();Reply(true);break;
                 case "dirty": modified=msg.GetProperty("value").GetBoolean();Reply(true);break;
                 case "list":
                     targets=await Task.Run(Printing.List);
