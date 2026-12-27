@@ -1,0 +1,89 @@
+(import
+  (open moi/test)
+  (open app/model)
+  (open app/projects)
+  (open app/generators)
+  (open app/geometry)
+  moi/json)
+(defn no-image [name] (error 'image "Unexpected file access"))
+(defn invalid? [thunk] (guard (e [else #t]) (thunk) #f))
+;; Byte content of tests/fixtures/workshop.spool. CLI test runners use an isolated working directory.
+(test "Legacy v1 Workshop fixture keeps Persian, border, type layout, shape and finish"
+  (let* [source "[\"Spool\",1,\"project\",[[\"Workshop\",50,50,true,[[\"text\",\"Spool   •   کارگاه   123\",0,0,400,400,0,false,false,1,false,0,false,0,[0,0,2,0,2,3,3,3,0,0,0,100,100,\"\",0,0,0,0,180]],[\"border\",\"Double\",6,6,388,388,0,false,false,1,false,0,false,0,[0,0,0,0,0,3,3,3,1,0,0,100,100,\"\",0,0,0,0,180]]],\"Mine\",0,\"\",false,1]]]"
+      restored (unpack-project (string->utf8 source))
+      saved (portable-project (vector->list (v restored 1)) #f no-image)]
+    (expect (json/parse (utf8->string saved)) => (json/parse source))))
+(test "Library round trip preserves every bundled layer and paper finish"
+  (let* [bytes (portable-project starters #t no-image) file (unpack-project bytes)]
+    (expect (v file 0) => "library")
+    (expect (vector-length (v file 1)) => 145)
+    (expect (for-all (fn [a b] (equal? (change a 5 "Mine" 6 0 7 "") b)) starters (vector->list (v file 1))) => #t)))
+(test "Refuse unknown formats, unknown layers, invalid crops and too many projects"
+  (let* [d (car starters) invalid (stock-item "other" "" 0 0 10 10)
+      o (set-option (stock-item "text" "hi" 0 0 12 12) 9 10)]
+    (expect (invalid? (fn [] (unpack-project (string->utf8 (json/stringify (vector "Spool" 2 "project" (vector d))))))) => #t)
+    (expect (invalid? (fn [] (validate-design (change d 4 (vector invalid))))) => #t)
+    (expect (invalid? (fn [] (validate-design (change d 4 (vector o))))) => #t)
+    (expect (invalid? (fn [] (portable-project (list d d) #f no-image))) => #t)))
+(test "E-series endpoints, label positions and Persian numerals"
+  (let [t (generate (Studio-update initial {.tool-values '#(12 "۱۰۰۰" "۱۰۰۰۰" "A01" "Axial" "1%" "1/4 W")}) 0)]
+    (expect t.page => :preview)
+    (expect (job-count t) => 13)
+    (expect (v (v (v t.series 0) 1) 0) => "1 kΩ")
+    (expect (v (v (v t.series 0) 1) 12) => "10 kΩ")
+    (expect (v (v (v t.series 1) 1) 12) => "A13")
+    (expect (map (fn [n] (length (resistances n 1 10))) '(12 24 48 96 192)) => '(13 25 49 97 193))))
+(test "E192 splits into groups and respects the selected bin offset"
+  (let* [t (Studio-update initial {.tool-values '#(192 "1" "10" "B02" "Axial" "1%" "1/4 W")})
+      group (generate t 100)]
+    (expect (job-count (generate t 0)) => 100)
+    (expect (job-count group) => 93)
+    (expect (v (v (v group.series 1) 1) 0) => "B102")))
+(test "Battery, IC, and datasheet generators produce editable designs"
+  (for-each (fn [k f n]
+      (let [t (circuit (Studio-update initial {.panel k .tool-values f}))]
+        (expect t.page => :editor)
+        (expect (length (layers (validate-design t.doc))) => n)))
+    '(chip cell sheet-qr)
+    '(#("NE555" "TI" "DIP" "8" "Timer" "") #("18650" "Li-ion" "3.7 V" "3000 mAh" "" "") #("NE555" "https://example.org/doc")) '(4 3 3))
+  (expect (valid-url? "file:///test") => #f)
+  (expect (valid-url? "https://host@other") => #f))
+(test "Dragging uses the same bounds as hit testing, obeys locks and is undoable"
+  (let* [a (stock-item "text" "abc" 10 10 100 48)
+      d (change (mk '#(50 50 #f)) 4 (vector a))
+      s (Studio-update initial {.doc d .page :editor .pick 0 .snapping #t})
+      t (gesture-result s :drag-end 35 20 138 0 1)]
+    (expect (v (current t) 2) => 150)
+    (expect (current (update t '(undo))) => a)
+    (expect (find-layer (change d 4 (vector (set-option a 0 1))) 30 20 0) => -1)
+    (expect (find-layer (change d 4 (vector (set-option a 1 1))) 30 20 0) => -1)))
+(test "Even spacing keeps the two outer positions"
+  (let* [a (stock-item "text" "part" 10 10 40 45)
+      d (change (mk '#(50 50 #f)) 4 (vector a (change a 2 54) (change a 2 300)))
+      s (Studio-update initial {.doc d .page :editor .pick 0})
+      t (distribute s 2)]
+    (expect (map (fn [layer] (v layer 2)) (layers t.doc)) => '(10 155 300))))
+
+(test "Spacing cues ignore off-axis and hidden neighbors"
+  (let* [a (stock-item "text" "one" 0 15 50 40)
+      right (change a 2 240) other (change a 2 85 3 90)
+      d (change (mk '#(50 50 #f)) 4 (vector a (change a 2 120) other (set-option (change a 2 66) 1 1) right))
+      s (Studio-update initial {.doc d .page :editor .pick 1 .snapping #t})
+      snapped (move-layer s 1 3 0 #f 4)]
+    (expect (v (v snapped 1) 2) => 120)
+    (expect (v snapped 4) => '#(50 120 170 240))
+    (expect (v (move-layer (Studio-update s {.snapping #f}) 1 3 0 #f 4) 4) => #f)))
+
+(test "Editing a table changes its cells and weight without discarding its placement or duplicating the layer"
+  (let* [a (set-option (stock-item "table" "A|B" 15 21 146 99) 6 1)
+      d (change (mk '#(50 50 #f)) 4 (vector a))
+      s (Studio-update initial {.doc d .page :editor .pick 0})
+      t (update s '(edit))
+      revised (edit-drawing (Studio-update t {.tool-values '#(1 2 "R1|10 kΩ" 4)}))]
+    (expect t.panel => :table)
+    (expect t.tool-values => '#(1 3 "A|B" 3))
+    (expect (length (layers revised.doc)) => 1)
+    (expect (v (current revised) 1) => "R1|10 kΩ")
+    (expect (v (options (current revised)) 5) => 4)
+    (expect (v (current revised) 2) => 15)
+    (expect (current (update revised '(undo))) => a)))

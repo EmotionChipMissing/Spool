@@ -1,0 +1,44 @@
+(library (app symbols)
+  (export symbol-panel art-panel)
+  (import
+    (open app/model)
+    (open app/artwork)
+    (open app/style)
+    moi/view
+    moi/canvas
+    moi/layout)
+
+  (defn card [s w item]
+    (let* [name (v item 0) art (eq? s.panel :art)
+        file (format "~a/~a.png" (if art "artwork" "symbols") (v item 3))]
+      (view/size w 94
+        (tap name (tr s name) (if art (list :stamp "art" name) (list :symbol name)) 94 (fn [tree node width height]
+            (rect 0 0 width 94 16 (if s.night #x383445 #xf0eef7))
+            (let [x (- (* width .5) 29)]
+              (rect (- x 4) 5 66 59 12 #xffffff)
+              (canvas/fitted-image file (layout/bounds x 6 58 57) :contain))
+            (center (* width .5) 78 (tr s name) (if (< width 99) 11 12) (ink s) (- width 5)))))))
+  (defn tiles [s w items]
+    (flow-grid s :results w 3 7 7 94 items (fn [item i tw] (card s tw item))))
+  (defn art-panel [s w]
+    (tiles s w (map (fn [name i] (vector name #f #f i)) ornaments (iota (length ornaments)))))
+  (defn symbol-panel [s w h]
+    (let* [all (visible-symbols s) n (length all) index (min s.symbol-page (div (max 0 (- n 1)) 12))
+        first (* 12 index) items (list-head (list-tail all first) (min 12 (- n first)))
+        rest (max 1 (- h 162)) art (not s.replacing)]
+      (row-stack :picker h (list
+          (view/at 18 0 w 50
+            (hstack :top 7 (list
+                (view/size (if art (- w 70) w) 50
+                  (view/field :search (tr s "Find a symbol") s.symbol-search (fn [query] (list :symbol-search query))))
+                (and art (view/size 63 48 (mini-btn s :art (tr s "Art") '(panel art) #f))))))
+          (view/at 18 55 w 46
+            (filters s :groups w symbol-groups s.symbol-group :symbol-group :symbol-groups))
+          (view/at 0 108 (+ w 36) rest
+            (scroll-inset 0 0
+              (view/scroll-view (format "matches~a" index)
+                (if (null? items)
+                  (list-column :empty 6 (list (small s :hint (tr s "No matching symbols"))
+                      (button s :clear (tr s "Show all symbols") '(symbol-group "All") :normal)))
+                  (tiles s w items)))))
+          (view/at 18 (- h 49) w 48 (pager s w n index 12 :symbol-page "symbol")))))))

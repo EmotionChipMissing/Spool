@@ -1,0 +1,47 @@
+{
+  "name": "spool-host",
+  "version": "2.0.7",
+  "native": {
+    "abi": 2,
+    "sdk": {
+      "min": "2.12.0",
+      "before": "3.0.0"
+    },
+    "targets": {
+      "android-arm64-v8a": {
+        "sources": [
+          "android/java/studio/spool/host/Bridge.java",
+          "android/java/studio/spool/device/RecentWidget.java",
+          "android/res/xml/spool_host_recent.xml",
+          "android/res/layout/spool_host_card.xml"
+        ]
+      },
+      "windows-x64": {
+        "systemLibraries": [
+          "ws2_32"
+        ],
+        "services": [
+          "spool-host"
+        ],
+        "sources": [
+          "windows/services.cpp"
+        ]
+      },
+      "linux-x64": {
+        "services": [
+          "spool-host"
+        ]
+      }
+    },
+    "android": {
+      "views": {
+        "spool-host": "studio.spool.host.Bridge"
+      },
+      "permissions": [
+        "android.permission.REQUEST_INSTALL_PACKAGES",
+        "android.permission.ACCESS_NETWORK_STATE",
+        "android.permission.INTERNET"
+      ]
+    }
+  }
+}

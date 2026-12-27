@@ -1,0 +1,61 @@
+(import
+  moi
+  moi/view
+  moi/motion
+  moi/layout
+  (open app/model)
+  (open app/screen))
+;; Render the actual three pages in a narrow window. Use the same input path as
+;; Moi's wheel and drag handler. Never issue OS commands or load user data.
+(def pages '(home templates printer))
+(def bounds (layout/bounds 0 0 360 640))
+(def current-tree #f)
+(def lane #f)
+(def i 0)
+(def previous-time #f)
+(def elapsed '())
+(defn millis []
+  (let [t (current-time)] (+ (* 1000 (time-second t)) (* .000001 (time-nanosecond t)))))
+(defn expect-position [value]
+  (unless (< (abs (- value (view/scroll-position lane))) .01)
+    (error 'scroll "wrong position" (car pages) i value (view/scroll-position lane))))
+(defn exercise []
+  (unless (null? pages)
+    (let [now (millis)]
+      (when (= i 0)
+        (set! current-tree (view/make-tree))
+        (view/reconcile! current-tree (screen (Studio-update initial {.page (car pages) .loaded #t}) bounds bounds) bounds)
+        (view/advance! current-tree 1.0)
+        (set! lane (find (fn [n] (member (view/node-key n) '(body "gallery0"))) (view/nodes current-tree)))
+        (moi/log-line (format "Testing ~a range ~a" (car pages) (view/scroll-limit lane)))
+        (view/input! current-tree '(wheel -1 0 180 345))
+        (expect-position 44)
+        (view/input! current-tree '(wheel 1 0 180 345))
+        (expect-position 0)
+        (view/input! current-tree '(down 180 415 1.0)))
+      (when (<= i 80)
+        (view/input! current-tree (list :move 180 (- 415 (* i 4)) (+ 1.0 (/ i 60.0))))
+        (when (>= i 4) (expect-position (* 4 i))))
+      (view/advance! current-tree .016667)
+      (view/draw-frame! current-tree bounds .016667)
+      (when (> i 8) (set! elapsed (cons (- now previous-time) elapsed)))
+      (set! previous-time now)
+      (set! i (+ i 1))
+      (when (> i 80)
+        (view/input! current-tree '(up 180 95 2.34))
+        (let [samples (list-sort < elapsed)]
+          (moi/log-line (format "scroll ~a wheel 44 drag 320 ms p50 ~a p95 ~a max ~a"
+              (car pages) (list-ref samples 36) (list-ref samples 68) (apply max samples))))
+        (set! pages (cdr pages))
+        (set! elapsed '())
+        (set! i 0)
+        (when (null? pages) (moi/log-line "PASS scroll"))))))
+(defevent next [s event]
+  (on :start []
+    => (moi/with-effects s (moi/after :test .15)))
+  (on :timer [:test _]
+    => 1)
+  (else => s))
+(view/run 0 next (fn [s]
+    (view/animate :drive s (motion/tween 15 :linear)
+      (view/paint-local [tree node w h] (view/spacer :probe) (when (= s 1) (exercise))))))

@@ -6,69 +6,38 @@
 
 # Spool
 
-**Design labels offline on Android and Windows. Print one label or a batch of up to 100.**
+**Design and print thermal labels offline on Android, Windows and Linux.**
 
-[**Android · Signed APK**](https://github.com/EmotionChipMissing/Spool/releases/latest/download/SpoolMoi.apk)　·　[**Windows x64 · ZIP**](https://github.com/EmotionChipMissing/Spool/releases/latest/download/Spool-Windows-x64-signed.zip)
+[**Android · APK**](https://github.com/EmotionChipMissing/Spool/releases/latest/download/SpoolMoi.apk)　·　[**Windows x64 · ZIP**](https://github.com/EmotionChipMissing/Spool/releases/latest/download/Spool-Windows-x64-signed.zip)　·　[**Linux x64 · tar.gz**](https://github.com/EmotionChipMissing/Spool/releases/latest/download/Spool-Linux-x64.tar.gz)
 
-[Printer support](#printer-support) · [Android guide](GUIDE.md) · [Windows guide](windows/README.md) · [Source and MIT license](#source-and-license)
+[Install and update](#install-and-update) · [Printer support](#printer-support) · [Workshop guide](Spool2/PROJECTS.md) · [Source and builds](Spool2/README.md#build-and-verify)
 
-<p align="center" dir="ltr">
-  <a href="screenshots/1.14.0/pixel-garden-en.png"><img src="screenshots/1.14.0/pixel-garden-en.png" alt="Editing the round Night Garden candle label with curved text around a moth on rainbow paper" width="31%"></a>
-  <a href="screenshots/1.14.0/pixel-workshop-en.png"><img src="screenshots/1.14.0/pixel-workshop-en.png" alt="Workshop set to generate E12 resistor labels from 1 kΩ to 10 kΩ, starting at drawer A01" width="31%"></a>
-  <a href="screenshots/1.14.0/pixel-batch-en.png"><img src="screenshots/1.14.0/pixel-batch-en.png" alt="Print preview of label 13 of 13, a 10 kΩ resistor for drawer A13" width="31%"></a>
-</p>
-
-**Pixel 3 XL** · Curved text, the resistor generator and a 13-label batch preview
+<img src="Spool2/verification/screens/home.png" alt="Spool 2 on Linux" width="72%">
 
 </div>
 
-## New in 1.14.1 for Android and Windows
+## What's new in 2.0
 
-**Preview clear labels on the canvas.** Open **Parts bin**, tap the size chip on Android or choose **Paper** on Windows, then select **Transparent**. The glossy edge follows the label shape, and the canvas dots show through the center. Zoom in to inspect fine text, symbols and barcode edges on small labels.
+- The same [Moi editor](Spool2/) runs on all three platforms. Choose English or فارسی under **Printer → Language**. Use **Ctrl+K** for desktop commands.
+- Try **Cat / Kitty** over Bluetooth LE or **Brother PT-P750W** over Wi-Fi. Both profiles are experimental.
+- Android keeps closer to your finger. On a Pixel 3 XL, median estimated delay during scripted swipes fell from 168 to 68 ms. [Measurements and limitations](Spool2/PARITY.md)
+- Open **Workshop → Resistors**, select E12 and enter 1000 to 10000 Ω. Review all 13 labels before printing. You can also make IC, battery and datasheet QR labels.
 
-<p align="center" dir="ltr">
-  <a href="screenshots/1.14.1/pixel-clear-round.png"><img src="screenshots/1.14.1/pixel-clear-round.png" alt="A round 20 mm transparent parts label in dark mode on a Pixel 3 XL" width="24%"></a>
-  <a href="screenshots/1.14.1/windows-clear-en.png"><img src="screenshots/1.14.1/windows-clear-en.png" alt="The same M3 × 8 parts label on a rectangular 50 by 30 mm transparent sheet in light mode on Windows" width="71%"></a>
-</p>
+[Resistor batch](Spool2/verification/screens/series.png) · [Persian interface](Spool2/verification/screens/fa.png) · [Printer profiles](Spool2/verification/screens/printers-fa.png)
 
-The film and reflections appear only on screen. **Print preview** lets you check the actual printer dots, and **Export PNG** saves just the monochrome artwork. Changing the preview finish leaves your print data unchanged.
+## Install and update
 
-## Workshop and project tools
+Back up important projects before upgrading. [Release notes and checksums](https://github.com/EmotionChipMissing/Spool/releases/tag/v2.0.0)
 
-**Label a resistor drawer in a few taps.** Open **Workshop → Resistor**, select E12, and enter 1000 to 10000 Ω. Preview the 13 labels from 1 kΩ to 10 kΩ, numbered A01 to A13. Workshop also creates IC and battery labels and turns a datasheet link into a QR code.
+**Android 8+ · ARM64** — Open the signed `SpoolMoi.apk` or check for updates inside the official 1.14.1 app. Install over it without uninstalling. The 2.0 app reads your library, draft, images, fonts, history and calibration. The development preview has a different app ID. Export preview projects and import copies if needed.
 
-- Move editable **[.spool projects](PROJECTS.md)** between devices, back up your saved library and restore it as copies. Photos travel with the project. Install custom TTF and OTF fonts separately.
-- Recover an unfinished draft after an interruption. Reopen a recent transfer from **Print history**, check the preview and confirm before reprinting.
-- Snap layers to guides, distribute them evenly, lock or hide them, and turn on millimeter rulers and a grid. Add freehand strokes, borders, tables, arrows and dimensions.
-- Curve text around a circle, set it vertically, or reverse it to white on black. Choose text direction and digits independently for Persian and English.
-- Crop and mask photos, adjust them for thermal paper and calibrate print position and darkness for your printer model and stock.
-- Try **Appearance** for accent colors and AMOLED black. Use **Ctrl+K** for Windows commands or add the Android reprint widget.
+**Windows x64** — Export your library from 1.x first. Extract the entire 2.0 archive into a new writable directory and run `next.exe`. Use **Saved → Project files → Open project or backup**. Reimport custom fonts and verify your work before removing the old installation. The Windows 1.x updater skips the new runtime. Windows may show an unknown publisher warning for the self-signed EmotionChipMissing certificate. No trust-store changes are required.
 
-Open **Updates** to check for releases. Windows 1.12.2 users can [download this version once](https://github.com/EmotionChipMissing/Spool/releases/latest/download/Spool-Windows-x64-signed.zip) and extract it to a new writable folder for future in-app updates.
+**Linux x64** — Extract the archive, keep its files together and run `./next`. Built on Ubuntu 24.04. See [desktop dependencies](Spool2/README.md#install-spool).
 
-### One design on Windows and Android
+## Design and print
 
-We made this 50 mm candle label on Windows and opened the same file on the Pixel above. [Download Night Garden (.spool)](https://github.com/EmotionChipMissing/Spool/raw/refs/heads/main/examples/Night-Garden-en.spool) and open it in **Project files** to edit the curved lettering, moth and border as separate layers.
-
-<a href="screenshots/1.14.0/windows-editor-en.png"><img src="screenshots/1.14.0/windows-editor-en.png" alt="The same Night Garden label in the Windows editor, with the layer stack on the left and the curved title selected on the right" width="100%"></a>
-
-### From a part number to a datasheet QR code
-
-In **Workshop → Integrated circuit** on Windows, paste the datasheet URL alongside the part details. Spool adds the QR code as a separate layer.
-
-<p align="center" dir="ltr">
-  <a href="screenshots/1.14.0/windows-ic-form-en.png"><img src="screenshots/1.14.0/windows-ic-form-en.png" alt="The Windows Workshop form with the eight-pin NE555 timer and its datasheet URL" width="48%"></a>
-  <a href="screenshots/1.14.0/windows-ic-label-en.png"><img src="screenshots/1.14.0/windows-ic-label-en.png" alt="The generated NE555 label in the Windows editor with its datasheet QR layer selected" width="48%"></a>
-</p>
-
-[Editable bilingual sample](tests/fixtures/workshop.spool) · [Workshop guide](PROJECTS.md)
-
-## Highlights from 1.12.2
-
-- **Spool for Windows** lets you design with a mouse and keyboard, preview the print dots and print over Bluetooth Classic or a compatible Windows RAW queue. Use **Printer → Check connection** to ask an M220 for its paper mode without feeding a label.
-- **[Layer alignment](GUIDE.md#align-layers)** moves a selected object to the left, center, right, top, middle or bottom. Choose the label or another layer as your reference. **Center both** moves it along both axes in one undo step.
-- **Three new Phomemo profiles** cover M221 gap labels and 53 mm continuous rolls on the M02 and M02S. M02S renders at 300 dpi.
-- **Theme and search animations** reveal the new theme in a wave from the sun or moon and move matching results into place as you type. Both respect reduced motion.
+Edit text in English and Persian, import fonts and images, draw, add barcodes or symbols, and use guides, layers, tables and alignment tools. Recover unfinished work and open a recent print for review. Stock textures stay on screen. Only the monochrome artwork goes to the printer.
 
 ## Try a batch
 
@@ -83,53 +52,26 @@ Open **RF attenuator** from the [RF collection](screenshots/rf-comms.png). Choos
 | [General](screenshots/home.png) | 50 | Pantry jars, storage bins, tool drawers, price tags and parcel IDs |
 | [Gothic](screenshots/gallery.png) | 15 | Bookplates, candles, apothecary bottles and round seals |
 
-## Design and print
-
-Start from scratch or edit a template. Drag, resize and rotate layers, then save the label or a reusable template on your device.
-
-- [**Batch printing**](GUIDE.md#batch-print-resistor-drawers) lets you change a text field, QR code or Code 128 barcode for each row in a list of up to 100 values.
-- **144 searchable symbols** cover circuits and communications. Add photos, shapes and decorative artwork alongside them.
-- **44 offline fonts** preview your text in [34 Latin](screenshots/font-guide.png) and [10 Persian](screenshots/persian-fonts.png) typefaces. On Android you can also [import IRANSans](GUIDE.md#choose-a-font).
-- **Eight paper finishes** include Rainbow stars, Blue stars and Transparent. Preview round or rectangular labels in color. Only the monochrome artwork prints.
-- **[Print preview](GUIDE.md#preview-and-print)** flags small text and lets you adjust darkness, dithering and rotation or export a PNG.
-- **English and [فارسی](GUIDE.md#use-spool-in-persian)** are available under **Printer** on Android and in the Windows sidebar. Tap the moon or sun for [dark or light mode](GUIDE.md#switch-themes).
-
 ## Printer support
-
-Both editions use **Bluetooth Classic SPP**. Windows also accepts compatible RAW print queues. BLE-only models are unsupported.
 
 | Printer | Paper | Printable width | Status |
 | --- | --- | --- | --- |
-| [Phomemo M220](GUIDE.md#phomemo) | 20–75 mm gap labels | Up to 72 mm | Bluetooth tested on Android and Windows (Q198) |
+| [Phomemo M220](GUIDE.md#phomemo) | 20–75 mm gap labels | Up to 72 mm | Bluetooth tested in 1.x (Q198) |
 | Phomemo M221 | 20–75 mm gap labels | Up to 72 mm | Experimental |
 | Phomemo M02 | 53 mm continuous roll | 48 mm | Experimental |
 | Phomemo M02S | 53 mm continuous roll | 48 mm at 300 dpi | Experimental |
 | Phomemo M110 | 20–50 mm gap labels | Up to 48 mm | Experimental |
 | Phomemo M120 | 20–50 mm gap labels | Up to 48 mm | Experimental |
 | [Meva TP-P300](GUIDE.md#meva-tp-p300) | 80 mm continuous roll | 72 mm | Experimental, awaiting a hardware test |
+| Cat / Kitty | 57–58 mm continuous | 48 mm | Experimental BLE, 15 model prefixes |
+| Brother PT-P750W | 6, 9, 12, 18 or 24 mm TZe | Tape-dependent | Experimental Wi-Fi, TCP 9100 |
 
-Choose your model under **Printer**. Spool sets the print width and checks the paper size. On Android with an M220, [Recover first label](GUIDE.md#recover-a-blank-first-label) guides you through repositioning a blank label by hand after loading a roll.
-
-## Install and update
-
-### Windows x64
-
-[Download the Windows ZIP](https://github.com/EmotionChipMissing/Spool/releases/latest/download/Spool-Windows-x64-signed.zip), extract the whole **Spool** folder and run **Spool.exe**. Keep the **web** folder beside it. The executable is self-signed by **EmotionChipMissing**. Windows may show an unknown publisher warning. [Verify the ZIP with GitHub](windows/signing/README.md) before extracting it. Leave your Windows trust settings unchanged. Spool needs the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Use a writable folder in your Windows profile. Under **Updates**, daily checks and automatic downloads on unmetered connections are on by default. You can turn either off. [Updates and privacy](windows/README.md#app-updates)
-
-### Android 8.0 or later · ARM64
-
-1. [Download SpoolMoi.apk](https://github.com/EmotionChipMissing/Spool/releases/latest/download/SpoolMoi.apk) on your phone. If Android asks, allow installs from your browser or file manager.
-2. [Connect your printer](GUIDE.md#connect-your-printer), select the loaded paper and preview one label before printing a batch.
-3. Check **Printer → App updates** or enable automatic downloads on unmetered connections. Install over your existing copy to keep your library. Revisit the release notes under **Printer → What’s New**.
-
-[How updates and privacy work](GUIDE.md#updates-and-privacy)
+[Check the model list and connection steps](Spool2/README.md#wireless-printers-in-20). Test with a single label. The new wireless profiles have been checked with simulations and still need hardware verification. USB and DYMO LabelWriter 320 are outside this release.
 
 ## Source and license
 
-[Download the Android and Windows source for 1.14.1](https://github.com/EmotionChipMissing/Spool/releases/download/v1.14.1/Spool-1.14.1-source.zip) · [Build Android](BUILDING.md) · [Build Windows](windows/BUILDING.md)
+[Spool 2 source](Spool2/) · [Build guide](Spool2/README.md#build-and-verify) · [Verification](Spool2/verification/README.md) · [MIT license](LICENSE)
 
-Spool’s original code is open source under the **[MIT License](LICENSE)**. The Android project lives at the repository root, including the [Moi UI](app/) and [native printer module](device/). The [Windows project](windows/) uses the same catalog and includes its own editor, printer transport and tests.
+Use the **Spool2** directory for all 2.x builds. The root-level Android code and `windows/` are retained for 1.x. [Previous version](https://github.com/EmotionChipMissing/Spool/tree/v1.14.1) · [1.x Android guide](GUIDE.md) · [1.x Windows guide](windows/README.md)
 
-Fonts, third-party libraries, product imagery and trademarks retain their respective terms. See the [credits](GUIDE.md#credits), [font notices](assets/fonts/) and [Windows notices](windows/web/vendor/).
-
-Spool is an independent app. Neither Phomemo nor Meva sponsors or endorses it.
+Fonts, third-party libraries, product imagery and trademarks retain their respective terms. Spool is independent of the printer manufacturers.

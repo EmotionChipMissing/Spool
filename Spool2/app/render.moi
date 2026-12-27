@@ -1,0 +1,321 @@
+(library (app render)
+  (export
+    draw-editor small-text? draw-document print-raster proof-image
+    drawn-text draw-ink-path asset-root clear-art-cache bind-font
+    image-code pattern-outline)
+  (import
+    (open app/upgrade)
+    (open app/model)
+    (open app/printers)
+    (open app/geometry)
+    (open app/wire)
+    (open app/artwork)
+    moi/canvas
+    moi/layout
+    moi/json
+    moi/text
+    moi/files
+    moi-imaging:imaging
+    moi-barcode:barcode)
+  (def pi (acos -1))
+  (defn asset-root [] (files/open-root "SpoolNext"))
+  (defn int [x] (exact (round x)))
+  (defn ink-box [x y w h] (layout/bounds x y (max .01 w) (max .01 h)))
+  (defn fill [x y w h color] (canvas/rectangle (ink-box x y w h) color))
+  ;; Bounded caches keep temporary previews, codes and pictures out of the model.
+  (def art-cache '())
+  (defn clear-art-cache [] (set! art-cache '()))
+  (defn cached [key work]
+    (let [old (assoc key art-cache)]
+      (if old (cdr old)
+        (let [new (work)]
+          (set! art-cache (cons (cons key new) (list-head art-cache (min 7 (length art-cache)))))
+          new))))
+  (defn bind-font [a sample work]
+    (let [id (v a 6) key (v (options a) 13)]
+      (cond
+        (when (or (not (equal? key "")) (= id iran-id)) =>
+          (let [file (if (equal? key "") "iransans.font" (string-append key ".font"))]
+            (canvas/with-font (cached file (fn [] (local-bytes (asset-root) file))) work)))
+        (else => (work (if (and (persian? sample) (not (fa-face? (face-at id))))
+              "fonts/Vazirmatn.ttf" (v (face-at id) 3)))))))
+  (defn clusters [str]
+    (let [cuts (text/grapheme-breaks str)]
+      (if (null? cuts) '() (map (fn [a b] (substring str a b))
+          (list-head cuts (- (length cuts) 1)) (cdr cuts)))))
+  (defn digit-text [str mode]
+    (if (zero? mode) str
+      (list->string (map (fn [c]
+            (let [n (char->integer c)]
+              (cond
+                (when (or (<= 48 n 57) (<= 1776 n 1785) (<= 1632 n 1641)) =>
+                  (integer->char (+ (if (= mode 1) 48 1776) (mod n 16))))
+                (else => c)))) (string->list str)))))
+  ;; Keep the shaped run intact, including joining forms, ligatures and embedded LTR numbers.
+  ;; Rotate narrow slices of that same run around the baseline instead of separating the letters.
+  (defn bend-run [text width height r turn factor size color face weight]
+    (let* [steps (limit (exact (ceiling (/ (* width factor) 4))) 1 144)
+        dx (/ width steps) margin (/ .55 factor)]
+      (do ([i 0 (+ i 1)]) ((= i steps))
+        (let* [pos (* (+ i .5) dx) angle (* turn (/ (* factor (- pos (* .5 width))) r))]
+          (canvas/with ([rotate angle] [translate 0 (* (- turn) r)] [scale factor factor]
+              [clip-rounded (layout/bounds (* -.5 (+ dx margin)) (* -.55 height) (+ dx margin) (* 1.1 height)) 0])
+            (canvas/label (- pos) (* -.5 height) size color text face weight))))))
+  (defn drawn-text [str w h face weight align color spacing layout direction arc]
+    (unless (equal? str "")
+      (let* [vertical (= layout 1) curved (>= layout 2)
+          lines (if vertical (clusters str) (split-lines str))
+          size (max 1 (min 100 (int (/ h (max 1 (length lines))))))
+          gap (* size .01 spacing)
+          parts (fn [line] (if (and (not (persian? line)) (or curved (not (zero? spacing))))
+              (clusters line)
+              (list (case direction [(1) (string-append "‎" line)] [(2) (string-append "‏" line)] [else line]))))
+          measured (map (fn [line] (map (fn [p] (cons p (canvas/measure-text size p face weight))) (parts line))) lines)
+          widths (map (fn [row] (max 1 (+ (* gap (- (length row) 1))
+                  (apply + (map (fn [part] (layout/width (cdr part))) row))))) measured)
+          line-height (max 1 (layout/height (canvas/measure-text size "Hg" face weight)))
+          k (min (/ w (apply max widths)) (/ h (* line-height (length lines))))]
+        (if curved
+          (let* [span (* pi (/ arc 180.0)) r (* .39 (min w h))
+              factor (min (/ (* r span) (car widths)) (/ (* .19 (min w h)) line-height))
+              turn (if (= layout 2) 1 -1) pos (* -.5 (car widths))]
+            (if (and (persian? str) (positive? factor))
+              (canvas/translate (* w .5) (* h .5) (fn []
+                  (bend-run (caar (car measured)) (car widths) line-height r turn factor size color face weight)))
+              (for-each (fn [part]
+                  (let* [pw (layout/width (cdr part)) angle (* turn (/ (* factor (+ pos (* .5 pw))) r))]
+                    (canvas/with ([translate (* w .5) (* h .5)] [rotate angle] [translate 0 (* (- turn) r)]
+                        [scale factor factor])
+                      (canvas/label (* -.5 pw) (* -.5 line-height) size color (car part) face weight))
+                    (set! pos (+ pos pw gap)))) (car measured))))
+          (let [top (* .5 (- h (* k (length lines) line-height)))]
+            (for-each (fn [row width]
+                (let [pos (* .5 align (- w (* k width)))]
+                  (canvas/with ([translate pos top] [scale k k])
+                    (let [dx 0]
+                      (for-each (fn [part]
+                          (unless (equal? (car part) "") (canvas/label dx 0 size color (car part) face weight))
+                          (set! dx (+ dx gap (layout/width (cdr part))))) row)))
+                  (set! top (+ top (* k line-height))))) measured widths))))))
+  (defn caption [str w h color]
+    (drawn-text str w h (if (persian? str) "fonts/Vazirmatn.ttf" "fonts/DMMono.ttf") :normal 1 color 0 0 0 180))
+  (defn text-layer [a w h color]
+    (let* [o (options a) str (digit-text (v a 1) (v o 4)) pad (if (v a 8) (* .09 (min w h)) 0)]
+      (canvas/translate pad pad (fn []
+          (bind-font a str (fn [face]
+              (drawn-text str (- w (* 2 pad)) (- h (* 2 pad)) face (if (v a 7) :bold :normal)
+                (v a 9) color (if (> (vector-length a) 13) (v a 13) (if (= (v a 6) 3) 5 0))
+                (v o 2) (v o 3) (v o 18))))))))
+  (defn oval [w h pad]
+    (map (fn [n] (let [angle (* 2 pi (/ n 96))]
+          (list (+ (/ w 2) (* (- (/ w 2) pad) (cos angle)))
+            (+ (/ h 2) (* (- (/ h 2) pad) (sin angle)))))) (iota 96)))
+  (defn pattern-outline [w h pen circle style color]
+    (let [double (member style '("Double" "Ornate"))]
+      (for-each (fn [d]
+          (when (< (* 2 d) (min w h))
+            (let* [right (- w d) bottom (- h d)
+                path (if circle (oval w h d)
+                  (list (list d d) (list right d) (list right bottom) (list d bottom)))]
+              (if (member style '("Dashed" "Dots"))
+                (canvas/dashed-path path pen color
+                  (canvas/dash-pattern (if (equal? style "Dots") .1 (* 3 pen)) (* pen 2.5) 0) :round :round #t)
+                (canvas/stroke-path path pen color :round :round #t)))))
+        (if double (list (/ pen 2) (* pen 2.7)) (list (/ pen 2))))
+      (when (equal? style "Ornate")
+        (for-each (fn [p] (canvas/rounded-rect (ink-box (- (car p) (* 2 pen)) (- (cadr p) (* 2 pen))
+                (* 4 pen) (* 4 pen)) (* 2 pen) color))
+          (if circle (let [points (oval w h (* 2 pen))]
+              (map (fn [i] (list-ref points i)) '(12 36 60 84)))
+            (let [d (* 3 pen)] (list (list d d) (list (- w d) d)
+                (list (- w d) (- h d)) (list d (- h d)))))))))
+  (defn shape [name w h color]
+    (let [pen (max 1 (* .045 (min w h)))]
+      (cond
+        (when (member name '("Circle" "Box")) => (pattern-outline w h pen (equal? name "Circle") "Solid" color))
+        (when (equal? name "Dot") => (canvas/fill-path (oval w h 0) color))
+        (when (equal? name "Wax seal") => (pattern-outline w h pen #t "Ornate" color))
+        (when (equal? name "Plaque") => (pattern-outline w h pen #f "Ornate" color))
+        (when (member name '("Coffin" "Lancet")) =>
+          (canvas/scale (/ w 100) (/ h 100)
+            (fn [] (canvas/stroke-path (if (equal? name "Coffin")
+                  '((28 3) (72 3) (97 24) (78 97) (22 97) (3 24))
+                  '((50 3) (75 15) (90 30) (96 50) (96 97) (4 97) (4 50) (10 30) (25 15)))
+                4 color :round :round #t))))
+        (else => (fill 0 0 w h color)))))
+  (defn image-code [qr str w h inverted]
+    (cached (list :code qr str w h inverted)
+      (fn []
+        (let* [kind (if qr :qr :code128) base (barcode/make-code kind str 1)
+            modules (int (layout/width (canvas/image-size base)))
+            k (min 64 (div (if qr (min w h) w) modules))]
+          (when (< k 1) (error 'code "Code too small. Enlarge it or shorten its contents."))
+          (let [code (barcode/make-code kind str k (if inverted #xffffff 0) (if inverted 0 #xffffff))]
+            (if qr code (imaging/resize code (* k modules) h)))))))
+  (defn code-layer [a w h color]
+    (let* [qr (equal? (v a 0) "qr") below (and (not qr) (v a 10))
+        height (max 1 (int (if below (* .62 h) h)))
+        img (image-code qr (v a 1) (int w) height (v a 8))
+        b (canvas/image-size img) pw (layout/width b) ph (layout/height b)]
+      (canvas/image img (ink-box (round (/ (- w pw) 2)) (if qr (round (/ (- h ph) 2)) 0) pw ph))
+      (when below (canvas/translate 0 (+ height 2)
+          (fn [] (caption (v a 1) w (max 1 (- h height 2)) color))))))
+  (defn picture [a w h]
+    (let* [name (v a 1) crop (v a 12) o (options a)]
+      (if crop
+        (canvas/image-region "nidec.png" (apply ink-box (vector->list crop)) (ink-box 0 0 w h))
+        (let* [source (cached (list :picture name o)
+              (fn []
+                (let* [raw (if (equal? name "nidec") (canvas/asset-bytes "nidec.png")
+                      (local-bytes (asset-root) name))
+                    img (imaging/decode raw 2097152) b (canvas/image-size img)
+                    sw (layout/width b) sh (layout/height b)
+                    x (min (- sw 1) (int (* sw .01 (v o 9)))) y (min (- sh 1) (int (* sh .01 (v o 10))))
+                    iw (limit (int (* sw .01 (v o 11))) 1 (- sw x))
+                    ih (limit (int (* sh .01 (v o 12))) 1 (- sh y))
+                    cut (if (and (= iw sw) (= ih sh)) img (imaging/crop img x y iw ih))
+                    light (if (zero? (v o 15)) cut (imaging/brightness cut (v o 15)))
+                    tone (if (zero? (v o 16)) light (imaging/contrast light (max 0 (+ 1.0 (* .01 (v o 16))))))
+                    result (if (zero? (v o 17)) tone (imaging/sharpen tone (limit (* .01 (v o 17)) 0 8)))]
+                  (case (v o 14)
+                    [(1) (imaging/threshold result 160)]
+                    [(2) (imaging/dither result)]
+                    [(3) (let [i -1 pattern '#(0 8 2 10 12 4 14 6 3 11 1 9 15 7 13 5)]
+                        (imaging/map-pixels (imaging/grayscale result)
+                          (fn [p]
+                            (set! i (+ i 1))
+                            (let [n (+ (mod i 4) (* 4 (mod (div i iw) 4)))]
+                              (+ (mod p 256) (if (< (div p 16777216) (+ 8 (* 16 (v pattern n)))) 0 #xffffff00))))))]
+                    [else result]))))
+            b (canvas/image-size source) k (min (/ w (layout/width b)) (/ h (layout/height b)))
+            aw (* k (layout/width b)) ah (* k (layout/height b)) area (ink-box 0 0 aw ah)]
+          (canvas/translate (/ (- w aw) 2) (/ (- h ah) 2) (fn []
+              (case (v o 8)
+                [(1) (canvas/with ([clip-rounded area (* .14 (min aw ah))]) (canvas/image source area))]
+                [(2) (canvas/with ([scale aw ah] [clip-circle .5 .5 .5]) (canvas/image source (ink-box 0 0 1 1)))]
+                [(3) (canvas/with ([scale aw ah] [translate .5 .5] [rotate (/ pi 4)]
+                      [clip-rounded (ink-box -.35355 -.35355 .7071 .7071) 0] [rotate (/ pi -4)])
+                    (canvas/image source (ink-box -.5 -.5 1 1)))]
+                [else (canvas/image source area)])))))))
+  (defn draw-ink-path [path w h pen color]
+    (let [points (map (fn [p] (list (* w .001 (v p 0)) (* h .001 (v p 1)))) path)]
+      (when (> (length points) 1) (canvas/stroke-path points pen color))))
+  (defn detail [a w h color]
+    (let* [name (v a 1) o (options a) pen (v o 5) kind (string->symbol (v a 0))]
+      (case kind
+        [(border) (pattern-outline w h pen (= (v o 8) 1) name color)]
+        [(ink) (vector-for-each (fn [line] (draw-ink-path (vector->list line) w h pen color)) (json/parse name))]
+        [(table)
+          (let* [rows (v o 6) cols (v o 7) cw (/ w cols) ch (/ h rows) lines (split-lines name)]
+            (do ([i 0 (+ 1 i)]) ((> i rows)) (canvas/line 0 (* i ch) w (* i ch) pen color))
+            (do ([i 0 (+ 1 i)]) ((> i cols)) (canvas/line (* i cw) 0 (* i cw) h pen color))
+            (do ([r 0 (+ 1 r)]) ((= r rows))
+              (let [cells (split-by (at-index lines r "") #\|)]
+                (do ([c 0 (+ 1 c)]) ((= c cols))
+                  (canvas/translate (+ (* cw c) (* cw .1)) (+ (* ch r) (* ch .13))
+                    (fn [] (caption (at-index cells c "") (* .8 cw) (* .74 ch) color)))))))]
+        [(dimension arrow)
+          (let* [size (min 14 (/ w 5) (/ h 2)) dim (eq? kind :dimension) y (if dim (- h size) (/ h 2))]
+            (canvas/line 0 y w y pen color)
+            (for-each (fn [x z] (canvas/fill-path
+                  (list (list x y) (list z (- y (* .64 size))) (list z (+ y (* .64 size)))) color))
+              (if dim (list w 0) (list w)) (if dim (list (- w size) size) (list (- w size))))
+            (when dim (caption (if (equal? name "") (format "~a mm" (/ w 8.0)) name) w (max 1 (- y size)) color)))]
+        [else (error 'layer "Unsupported layer type")])))
+
+  (defn draw-layer [a]
+    (let* [turn (v a 11) bw (v a 4) bh (v a 5)
+        w (if (even? turn) bw bh) h (if (even? turn) bh bw)
+        dark (v a 8) color (if dark #xffffff 0) name (v a 1) kind (string->symbol (v a 0))]
+      (canvas/with ([translate (+ (v a 2) (/ bw 2)) (+ (v a 3) (/ bh 2))]
+          [rotate (* .5 pi turn)] [translate (/ w -2) (/ h -2)]
+          [clip-rounded (ink-box 0 0 w h) 0])
+        (when dark (fill 0 0 w h 0))
+        (if (v a 12) (picture a w h)
+          (case kind
+            [(text) (text-layer a w h color)]
+            [(picture) (picture a w h)]
+            [(shape) (shape name w h color)]
+            [(qr barcode) (code-layer a w h color)]
+            [(symbol art)
+              (let* [art (eq? kind :art)
+                  pos (if art (and (member name ornaments) (- (length ornaments) (length (member name ornaments))))
+                    (let [entry (find (fn [e] (equal? name (v e 0))) symbols)] (and entry (v entry 3))))]
+                (unless pos (error 'layer "Unknown artwork"))
+                (let* [file (format "~a/~a.png" (if art "artwork" "symbols") pos) side (min w h)]
+                  (canvas/image file (ink-box (/ (- w side) 2) (/ (- h side) 2) side side))))]
+            [else (detail a w h color)])))))
+  ;; A missing resource must still leave the layer selectable for repair.
+  ;; The print and export path is strict and never substitutes this marker.
+  (defn preview-layer [a]
+    (guard (e [else
+          (let* [x (v a 2) y (v a 3) u (+ x (v a 4)) z (+ y (v a 5))]
+            (canvas/line x y u z 2 #xd43054) (canvas/line x z u y 2 #xd43054))])
+      (draw-layer a)))
+  (defn visit-layers [doc drag draw]
+    (let [i -1]
+      (vector-for-each (fn [a]
+          (set! i (+ i 1))
+          (when (zero? (v (options a) 1))
+            (draw (if (and drag (= i (v drag 0))) (v drag 1) a)))) (v doc 4))))
+  (defn draw-document [doc drag] (visit-layers doc drag draw-layer))
+  (defn draw-editor [doc drag] (visit-layers doc drag preview-layer))
+  (defn small-text? [doc]
+    (exists (fn [a]
+        (and (equal? (v a 0) "text") (zero? (v (options a) 1)) (not (v a 12))
+          (let* [w (v a (if (even? (v a 11)) 4 5)) h (v a (if (even? (v a 11)) 5 4))
+              lines (split-lines (v a 1)) n (max 1 (apply max (map string-length lines)))]
+            (if (= (v (options a) 2) 1)
+              (or (< w 10) (< h (* 12 n)))
+              (or (< w (* 6 n)) (< h (* 12 (length lines)))))))) (layers doc)))
+  ;; At 1:1, unrotated crop layers already contain the intended dots.
+  ;; Compose their actual pixels without a second texture resampling pass.
+  ;; Any edited text, new object, scaling or rotation uses the full painter.
+  (defn copy-originals [d w h adjust]
+    (let [items (filter (fn [a] (zero? (v (options a) 1))) (layers d))]
+      (and (pair? items)
+        (for-all (fn [a] (let [c (v a 12)]
+              (and c (zero? (v a 11)) (not (v a 8))
+                (= (v a 4) (v c 2)) (= (v a 5) (v c 3))
+                (<= (+ (v c 0) (v c 2)) 320) (<= (+ (v c 1) (v c 3)) 320)))) items)
+        (let* [pixels (cached :source-dots (fn []
+                (canvas/bitmap-rgba (imaging/decode (canvas/asset-bytes "nidec.png") 2097152))))
+            out (make-bytevector (* w h 4) 255)]
+          (for-each (fn [a]
+              (let [c (v a 12) x0 (+ (v adjust 1) (v a 2)) y0 (+ (v adjust 2) (v a 3))]
+                (do ([j 0 (+ 1 j)]) ((= j (v c 3)))
+                  (do ([i 0 (+ 1 i)]) ((= i (v c 2)))
+                    (let* [x (+ x0 i) y (+ y0 j) u (- (+ (* 2 x) 1) w) t (- (+ (* 2 y) 1) h)]
+                      (when (and (<= 0 x) (< x w) (<= 0 y) (< y h)
+                          (or (not (v d 3)) (<= (+ (* u u) (* t t)) (* w w))))
+                        (let* [src (* 4 (+ (v c 0) i (* 320 (+ (v c 1) j))))
+                            dst (* 4 (+ x (* w y))) alpha (bytevector-u8-ref pixels (+ src 3))]
+                          (if (= alpha 255)
+                            (bytevector-copy! pixels src out dst 4)
+                            (do ([b 0 (+ b 1)]) ((= b 3))
+                              (bytevector-u8-set! out (+ dst b)
+                                (div (+ 127 (* alpha (bytevector-u8-ref pixels (+ src b)))
+                                    (* (- 255 alpha) (bytevector-u8-ref out (+ dst b)))) 255))))))))))) items)
+          out))))
+  (defn print-raster [cfg adjust]
+    (let* [d (v cfg 1) id (v cfg 9) w (print-dots id (v d 1)) h (print-dots id (v d 2))
+        dw (* 8 (v d 1)) dh (* 8 (v d 2))
+        ;; Brother feeds along the horizontal axis. Fit once during rendering,
+        ;; keeping saved designs, reprints and both end margins at physical size.
+        ratio (if (brother? id) (min (/ (- w 28) w) (/ (tape-pins (v d 2)) h)) 1)
+        draw (fn [] (canvas/with ([translate (v adjust 1) (v adjust 2)]
+              [translate (/ dw 2) (/ dh 2)] [scale ratio ratio] [rotate (if (v cfg 6) pi 0)] [translate (/ dw -2) (/ dh -2)])
+            (draw-document d #f)))
+        exact-dots (and (= w dw) (= h dh) (not (v cfg 6)) (copy-originals d w h adjust))
+        image (and (not exact-dots) (canvas/render-to-bitmap w h (fn []
+              (fill 0 0 w h #xffffff)
+              (canvas/scale (/ w dw) (/ h dh)
+                (fn [] (if (v d 3) (canvas/clip-circle (/ dw 2) (/ dh 2) (/ dw 2) draw) (draw)))))))
+        raster (thermal-raster id (or exact-dots (canvas/bitmap-rgba image)) w h (v cfg 4) (v cfg 5))]
+      (vector (canvas/make-bitmap w h (v raster 0)) raster)))
+  (def last-proof #f)
+  (defn proof-image [cfg adjust]
+    (let [key (list cfg adjust)]
+      (unless (and last-proof (equal? key (car last-proof)))
+        (set! last-proof (cons key (v (print-raster cfg adjust) 0))))
+      (cdr last-proof))))

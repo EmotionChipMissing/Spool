@@ -1,0 +1,645 @@
+(import
+  (open moi/test)
+  (open app/model)
+  moi/json)
+(defn run [s & events] (fold-left update s events))
+(defn opened [index] (update initial (list :open (list-ref starters index))))
+(defn notice [s kind value] (update s (list :native-service :hardware kind value)))
+(def basic (run initial '(quick "text") '(input "Hello") '(style 7 #t) '(write)))
+(def online (notice initial "state" "[\"Q198\",\"\"]"))
+
+(test "A small text hint is separate from validation and clears on a new design"
+  (let* [s (update basic '(native-view label "legibility" "Small text" 0 0))
+      t (update s (list :open (list-ref starters 50)))]
+    (expect s.legibility => "Small text")
+    (expect s.validation => "")
+    (expect t.legibility => "")))
+
+(test "Starting stock and the four template collections"
+  (expect (size-title initial initial.stock) => "Height 50 × Length 50 mm")
+  (expect (length starters) => 145)
+  (expect (length (visible (run initial '(tab templates) '(category "General")))) => 50)
+  (expect (length (visible (update initial '(electronics)))) => 50)
+  (expect (length (visible (update initial '(gothic)))) => 15)
+  (expect (length (visible (update initial '(radio)))) => 30)
+  (expect (starter-index (list-ref starters 99)) => 99)
+  (for-each (fn [d] (expect (< (string-length (json/stringify d)) 7600) => #t)) starters))
+(test "Height comes first in both languages and keeps the physical axes intact"
+  (let* [s (opened 50) stock (design-stock s.doc) fa (update s '(language fa))
+      changed (run fa '(stock resize) '(type-dimension 1 "۳۵") '(type-dimension 0 "۶۰") '(apply-stock))]
+    (expect (size-title s stock) => "Height 25 × Length 50 mm")
+    (expect (size-title fa stock) => "ارتفاع ۲۵ × طول ۵۰ م‌م")
+    (expect (dimension-lines s stock) => '("Height 25 mm" "Length 50 mm"))
+    (expect (size-title s '#(30 30 #t)) => "Diameter 30 mm")
+    (expect (size-title fa '#(30 30 #t)) => "قطر ۳۰ م‌م")
+    (expect (size-error "M110" '#(51 30 #f)) => "Length must be 20–50 mm for M110.")
+    (expect (design-stock changed.doc) => '#(60 35 #f))
+    (expect (design-stock (Studio-doc (update changed '(undo)))) => stock)
+    (expect (proof-config fa) => (proof-config s))))
+(test "Find, replace and save a Gothic ornament without moving it"
+  (let* [g (update initial '(gothic))
+      results (visible (update g '(query "night moth")))
+      editing (run g (list :open (car results)) '(pick 1) '(edit))
+      changed (update editing '(stamp "art" "Raven"))
+      saved (decode (encode (run changed '(save) '(input "Herbs") '(save-label))))]
+    (expect (length results) => 1)
+    (expect editing.panel => 'art)
+    (expect (current changed) => (change (current editing) 1 "Raven"))
+    (expect (v (cadr (layers (car saved.library))) 1) => "Raven")
+    (expect (Studio-doc (update changed '(undo))) => editing.doc)))
+(test "Gothic lettering is available on a blank label and survives a round trip"
+  (let* [s (run initial '(quick "text") '(style 6 3) '(input "Nevermore") '(write))
+      saved (decode (encode (run s '(save) '(input "Raven") '(save-label))))]
+    (expect (v (car (layers (car saved.library))) 6) => 3)))
+(test "Gothic artwork stays separate from electronics and wax seals support batches"
+  (let* [g (update initial '(gothic))
+      s (run (opened 113) '(preview) '(series) '(series-text "Sealed,Yours") '(apply-series) '(series-page 1))
+      ls (v (v (proof-config s) 1) 4)]
+    (expect (visible (update g '(query "resistor"))) => '())
+    (expect (v (v ls 0) 1) => "Wax seal")
+    (expect (v (v ls 2) 1) => "Yours")))
+(test "Stock resizing preserves the Nidec master"
+  (let* [s (opened 2) d (v (proof-config s) 1) a (car (layers d))]
+    (expect (design-stock d) => '#(50 50 #f))
+    (expect (v a 2) => 109)
+    (expect (v a 3) => 100)
+    (expect (v a 12) => '#(69 60 198 83))
+    (expect (design-stock s.doc) => '#(40 40 #t))))
+(test "Reference edits affect only the targeted crop"
+  (let* [s (run (opened 2) '(native-view label "edit" "1" 0 0) '(input "New fan") '(write))
+      items (layers s.doc)]
+    (expect (v (cadr items) 12) => #f)
+    (expect (v (car items) 12) => '#(69 60 198 83))
+    (expect (v (cadr items) 1) => "New fan")))
+(test "Out-of-range controls report the problem without silently clamping"
+  (let* [s (run initial '(stock create) '(dimension 1 101) '(apply-stock))
+      fixed (run s '(dimension 1 -1) '(dimension 0 -30) '(apply-stock))]
+    (expect s.panel => 'create)
+    (expect s.notice => "Height must be 10–150 mm in Spool.")
+    (expect fixed.stock => '#(20 150 #f)))
+  (let [s (run initial '(stock create) '(preset #(25 25 #t)) '(dimension 0 -6) '(apply-stock))]
+    (expect s.draft => '#(19 19 #t))
+    (expect s.panel => 'create)))
+(test "Every roll profile accepts both ends and rejects all four out-of-range directions"
+  (for-each (fn [model]
+      (let [w (max-width model)]
+        (for-each (fn [d] (expect (size-error model d) => #f))
+          (list '#(20 10 #f) (vector w 150 #f) (vector w w #t)))
+        (for-each (fn [d] (expect (string? (size-error model d)) => #t))
+          (list '#(19 20 #f) (vector (+ w 1) 50 #f) '#(40 9 #f) '#(40 151 #f) '#(30 20 #t))))) (remove "PT-P750W" profiles)))
+(test "New Phomemo profiles keep physical sizing, printer selection and batch mode"
+  (for-each (fn [model]
+      (let* [s (run (opened 50) (list :profile model) '(fed 5) '(recover) '(preview) '(series) '(series-text "1k,10k") '(apply-series))
+          saved (decode (encode s)) job (queue-data s)]
+        (expect saved.profile => model)
+        (expect s.fed => 0)
+        (expect (v (v job 0) 9) => model)
+        (expect (v job 1) => 2)
+        (expect (v (v (v job 0) 1) 1) => (if (pocket? model) 53 50))
+        (expect (likely? (vector model)) => #t)))
+    '("M221" "M02" "M02S"))
+  (expect (print-dots "M02S" 150) => 1772)
+  (expect (print-dots "M02" 150) => 1200)
+  (expect (max-width "M221") => 75))
+(test "TP-P300 sets its roll and print width and locks out Phomemo controls"
+  (let* [s (run initial '(fed 10) '(profile "TP-P300") '(manual) '(recover) '(fed 8))
+      roll (run s '(stock stock) '(preset #(80 30 #f)) '(apply-stock))
+      saved (decode (encode roll))
+      connecting (update saved '(connect "printer"))
+      device (notice saved "state" "[\"printer\",\"\",\"\",\"MEVA TP-P300\",\"\",\"TP-P300\"]")
+      busy (run device '(begin) '(profile "M110"))]
+    (expect profiles => '("M220" "M110" "M120" "M221" "M02" "M02S" "TP-P300" "Kitty" "PT-P750W"))
+    (expect saved.profile => "TP-P300")
+    (expect (max-width saved.profile) => 80)
+    (expect (head-width saved.profile) => 72)
+    (expect (v saved.stock 0) => 80)
+    (expect s.panel => #f)
+    (expect s.fed => 0)
+    (expect (v connecting.request 2) => '#("printer" "TP-P300"))
+    (expect busy.profile => "TP-P300")
+    (expect busy.request => initial.request)
+    (expect (v (proof-config saved) 9) => "TP-P300"))
+  (expect (likely? '#("MEVA-01")) => #t)
+  (expect (likely? '#("میوا")) => #t)
+  (expect (likely? '#("TP-P300")) => #t)
+  (expect (likely? '#("TP P300")) => #t))
+(test "Model detection is consistent through confirmation, cancellation and connection"
+  (let* [s (run initial '(printer) '(confirm-device #("MEVA TP-P300" "printer" #t "TP-P300")))
+      connecting (update s '(connect "printer"))
+      online (notice connecting "state" "[\"printer\",\"\",\"\",\"MEVA TP-P300\",\"\",\"TP-P300\"]")]
+    (expect (pairing-profile s) => "TP-P300")
+    (expect (Studio-profile (update s '(back))) => "M220")
+    (expect connecting.profile => "M220")
+    (expect (v connecting.request 2) => '#("printer" "TP-P300"))
+    (expect online.profile => "TP-P300")
+    (expect (pairing-profile (update initial '(confirm-device #("MEVA" "printer" #f "")))) => "M220")
+    (expect (pairing-profile (Studio-update s {.pending "other"})) => "M220")))
+(test "Older width-based previews keep the design library and do not connect"
+  (for-each (fn [id]
+      (let [s (decode (encode (Studio-update basic {.profile id .library (list basic.doc)})))]
+        (expect s.profile => "TP-P300")
+        (expect s.library => (list basic.doc))
+        (expect s.address => "")
+        (expect s.request => initial.request)))
+    '("Meva 58/384" "Meva 80/512" "Meva 80/576")))
+(test "Meva resizing, switching and Persian errors protect existing artwork"
+  (let* [s (run basic '(profile "TP-P300") '(stock stock) '(preset #(80 50 #f)) '(apply-stock) '(preview))
+      proof (v (proof-config s) 1)
+      small (run s '(stock stock) '(type-dimension 0 "81") '(apply-stock))
+      wide (run s '(printer) '(profile "M220") '(apply-stock))
+      fa (update small '(language fa))]
+    (expect (v proof 1) => 80)
+    (expect small.panel => 'stock)
+    (expect wide.panel => 'stock)
+    (expect small.doc => basic.doc)
+    (expect (tr fa (size-error small.profile small.draft)) => "طول برای میوا باید بین ۲۰ و ۸۰ م‌م باشد.")
+    (expect (Studio-profile (run initial '(scan) '(profile "TP-P300"))) => "M220")
+    (expect (Studio-profile (run (notice initial "state" "[\"\",\"printer\"]") '(profile "TP-P300"))) => "M220")
+    (for-each (fn [a] (expect (<= 32 (v a 2) (+ (v a 2) (v a 4)) 608) => #t)) (layers proof))))
+(test "Continuous proof keeps a narrow design centered on its full roll"
+  (let* [s (run basic '(profile "TP-P300") '(stock stock) '(preset #(41 30 #f)) '(apply-stock))
+      page (v (proof-config s) 1) narrow (scale-design basic.doc s.stock #f)
+      round (run s '(stock stock) '(preset #(41 41 #t)) '(apply-stock))]
+    (expect (design-stock page) => '#(80 30 #f))
+    (expect (v (car (layers page)) 2) => (+ 156 (v (car (layers narrow)) 2)))
+    (expect (design-stock (v (proof-config round) 1)) => '#(41 41 #t))
+    (expect s.doc => basic.doc)))
+(test "Meva jobs use the chosen head for every batch value"
+  (let* [s (run (opened 50) '(profile "TP-P300") '(preview) '(series) '(series-text "1k,10k") '(apply-series))
+      connected (notice s "state" "[\"device\",\"\",\"\",\"MEVA\",\"\",\"\"]")
+      sent (update connected '(print))
+      job (v sent.request 2)]
+    (expect sent.op => "print")
+    (expect (v (v job 0) 9) => "TP-P300")
+    (expect (v job 1) => 2)
+    (expect (v (v job 0) 7) => 0)))
+(test "Model detection changes limits and cannot send an oversized roll"
+  (let* [large (run initial '(stock stock) '(preset #(75 80 #f)) '(apply-stock))
+      s (notice large "state" "[\"device\",\"\",\"\",\"M120\",\"\",\"M120\"]")
+      blocked (run s '(profile "M220") '(print) '(begin))]
+    (expect s.profile => "M120")
+    (expect s.panel => 'stock)
+    (expect blocked.profile => "M120")
+    (expect blocked.request => initial.request)
+    (expect (Studio-profile (decode (encode blocked))) => "M120")))
+(test "Saved designs, copies and undo keep finishes without changing the layers"
+  (let* [base (run basic '(stock resize) '(finish 1) '(apply-stock))
+      s (run base '(save) '(input "Rainbow") '(as #t) '(save-label))
+      restored (decode (encode s)) copy (update restored (list :open (car restored.library)))
+      undo (update s '(undo)) redo (update undo '(redo))]
+    (expect (finish-name (design-stock copy.doc)) => "Rainbow stars")
+    (expect (finish-name (design-stock undo.doc)) => "White")
+    (expect (finish-name (design-stock redo.doc)) => "Rainbow stars")
+    (expect (layers s.doc) => (layers basic.doc))))
+(test "Legacy snapshots default to M220 and white stock"
+  (let [s (decode "[1,true,[40,40,true],[]]")]
+    (expect s.night => #t)
+    (expect s.profile => "M220")
+    (expect (finish-name s.stock) => "White")))
+(test "Narrow print heads center the artwork on wide paper"
+  (let* [s (run initial '(profile "M110") '(stock create) '(finish 2) '(preset #(50 30 #f)) '(apply-stock)
+        '(insert "shape") '(stamp "shape" "Block") '(enlarge))
+      cfg (proof-config s) page (v cfg 1)]
+    (expect (v cfg 9) => "M110")
+    (expect (finish-name (design-stock page)) => "Blue stars")
+    (expect (v page 1) => 50)
+    (for-each (fn [a] (expect (<= 8 (v a 2) (+ (v a 2) (v a 4)) 392) => #t)) (layers page))))
+(test "One gesture per undo step and whole-dot nudging"
+  (let* [moved (update basic '(native-view label "move" "[0,3,7,160,50]" 0 0))
+      s (run moved '(adjust 2 1) '(back))
+      undo (run s '(undo) '(undo))
+      redo (run undo '(redo) '(redo))]
+    (expect (v (current s) 2) => 4)
+    (expect (v (current s) 7) => #t)
+    (expect undo.doc => basic.doc)
+    (expect redo.doc => s.doc)))
+(test "Layer order and bounds"
+  (let* [s (run basic '(copy) '(rotate) '(order 0 1) '(pick 0) '(adjust 2 5000))]
+    (expect (length (layers s.doc)) => 2)
+    (expect (v (current s) 11) => 1)
+    (expect (+ (v (current s) 2) (v (current s) 4)) => 400)
+    (expect (length (layers (Studio-doc (update s '(delete))))) => 1)))
+(test "Search category intersection"
+  (let [s (run initial '(tab templates) '(category "Workshop") '(query "NID"))]
+    (expect (length (visible s)) => 1)
+    (expect (v (car (visible s)) 0) => "Nidec UltraFlo")))
+(test "Save, restore, instantiate a copy, duplicate and delete"
+  (let* [s (run basic '(save) '(input "Box") '(as #t) '(save-label) '(night))
+      restored (decode (encode s)) item (car restored.library)
+      clone (update restored (list :open item))
+      copy (run restored (list :menu item) '(duplicate))
+      removed (run copy (list :menu item) '(remove))]
+    (expect restored.night => #t)
+    (expect (v item 8) => #t)
+    (expect (v clone.doc 7) => "")
+    (expect (v clone.doc 8) => #f)
+    (expect (length copy.library) => 2)
+    (expect (length removed.library) => 1)))
+(test "Undo after save preserves design identity"
+  (let* [s (run basic '(copy) '(save) '(input "Hello") '(save-label))
+      result (run s '(undo) '(save) '(save-label))]
+    (expect (length result.library) => 1)
+    (expect (v result.doc 7) => (v s.doc 7))))
+(test "Invalid barcode and empty text remain editable"
+  (let [s (run initial '(quick "barcode") '(input "猫") '(write))]
+    (expect s.panel => 'write))
+  (let [s (run initial '(quick "text") '(input " ") '(write))]
+    (expect s.panel => 'write)))
+(test "Native image keeps aspect ratio"
+  (let [s (notice (update initial '(quick "picture")) "image" "[\"e.png\",256,128]")]
+    (expect (v (current s) 4) => (* 2 (v (current s) 5)))))
+(test "Partial stock is single use and applies once"
+  (let* [s (run online '(fed 10) '(copies 3) '(preview) '(print))
+      sent (notice s "progress" "1")]
+    (expect (v s.request 1) => "print")
+    (expect s.copies => 1)
+    (expect (design-stock (v (proof-config s) 1)) => '#(50 40 #f))
+    (expect sent.fed => 0)
+    (expect (Studio-fed (decode (encode s))) => 0)))
+(test "Recovery locks printing until positive readback and retains allowance"
+  (let* [started (run online '(printer) '(recover) '(begin))
+      marked (notice started "state" "[\"Q198\",\"Q198\"]")
+      ready (notice marked "done" "begin")
+      blocked (update ready '(print))
+      restoring (update ready '(restore))
+      gap (notice restoring "state" "[\"Q198\",\"\"]")
+      done (notice gap "done" "restore")]
+    (expect ready.confirmed => #t)
+    (expect (v blocked.request 1) => "begin")
+    (expect (v restoring.request 1) => "restore")
+    (expect done.fed => 10)
+    (expect done.pending => "")))
+(test "Wrong printer cannot restore, send or begin"
+  (let* [s (notice initial "state" "[\"other\",\"Q198\"]") t (run s '(restore) '(begin) '(print))]
+    (expect t.request => initial.request)))
+(test "Round roll disables partial label"
+  (let [s (run initial '(stock stock) '(preset #(40 40 #t)) '(apply-stock) '(fed 10))]
+    (expect s.fed => 0)))
+(test "Typed dimensions and validation"
+  (let* [stock (update initial '(stock create)) empty (update stock '(type-dimension 0 ""))
+      invalid (update empty '(type-dimension 0 "90"))
+      custom (run invalid '(type-dimension 0 "33") '(type-dimension 1 "142") '(apply-stock))]
+    (expect (Studio-panel (update empty '(apply-stock))) => 'create)
+    (expect (Studio-panel (update invalid '(apply-stock))) => 'create)
+    (expect custom.stock => '#(33 142 #f))))
+(test "After transmission the user must return to the preview to submit again"
+  (let* [s (run online '(preview) '(print))
+      done (notice (notice s "sent" "1") "done" "print")]
+    (expect done.sent => 1)
+    (expect (Studio-request (update done '(print))) => done.request)
+    (expect (Studio-sent (update done '(again))) => #f)))
+(test "Bluetooth results are deduplicated and filtered"
+  (let* [data "[\"Phomemo M220\",\"00:00:00:00:00:00\",true]"
+      s (notice (notice initial "device" data) "device" data)]
+    (expect (length s.devices) => 1)
+    (expect (likely? (car s.devices)) => #t)
+    (expect (likely? '#("Headphones")) => #f)))
+(test "Find electronics by printed value, package or component"
+  (let [s (update initial '(electronics))]
+    (expect (length (visible (update s '(query "irLZ44")))) => 1)
+    (expect (length (visible (update s '(query "DIP-8")))) => 4)
+    (expect (length (visible (update s '(query "dip8")))) => 4)
+    (expect (length (visible (update s '(query "10kohm")))) => 4)
+    (expect (length (visible (update s '(query "470uf")))) => 1)
+    (expect (length (visible (update s '(query "MOSFET")))) => 2)))
+(test "Search and page the 144 schematic symbols"
+  (let* [s (run initial '(stock create) '(apply-stock) '(insert "art"))
+      p (update s '(symbol-page 150))
+      result (update p '(symbol-search "zener"))]
+    (expect s.panel => 'symbols)
+    (expect (length (visible-symbols s)) => 144)
+    (expect p.symbol-page => 11)
+    (expect result.symbol-page => 0)
+    (expect (v (car (visible-symbols result)) 0) => "Zener")
+    (for-each (fn [name]
+        (expect (length (visible-symbols (update result (list :symbol-group name)))) => 12))
+      (cdr symbol-groups))))
+(test "Insert, rotate and replace a symbol while preserving geometry and undo history"
+  (let* [s (run basic '(insert "art") '(symbol "NPN") '(rotate))
+      r (run s '(edit) '(symbol "PNP"))
+      u (update r '(undo))
+      saved (decode (encode (run r '(save) '(input "Drawer") '(save-label))))]
+    (expect (v (current s) 0) => "symbol")
+    (expect (v (current r) 1) => "PNP")
+    (expect (change (current s) 1 "PNP") => (current r))
+    (expect u.doc => s.doc)
+    (expect (v (cadr (layers (car saved.library))) 1) => "PNP")))
+(test "All electronics designs carry an editable symbol and fit narrow printers"
+  (for-each (fn [d]
+      (expect (size-error "M110" (design-stock d)) => #f)
+      (expect (exists (fn [a] (equal? (v a 0) "symbol")) (layers d)) => #t)
+      (expect (exists (fn [a] (equal? (v a 0) "text")) (layers d)) => #t))
+    (visible (update initial '(electronics)))))
+
+(def resistor (run (opened 50) '(preview) '(series)))
+(def series-example (run resistor '(series-text " 100 Ω \r\n 220 Ω, 1 kΩ;\t4.7 kΩ\n  1 kΩ ") '(apply-series)))
+(defn proof-value [s i] (v (v (v (v (proof-config s) 1) 4) i) 1))
+(test "Find radio labels by name, technical alias, Persian spelling and value"
+  (let* [s (update initial '(radio)) fa (update s '(language fa))]
+    (expect (visible s) => (visible (run initial '(tab templates) '(category "RF & Comms"))))
+    (expect (v (car (visible (update s '(query "rg58")))) 0) => "Coax spool")
+    (expect (v (car (visible (update s '(query "LPF")))) 0) => "Low-pass filter")
+    (expect (v (car (visible (update s '(query "RJ45")))) 0) => "Ethernet patch")
+    (expect (v (car (visible (update fa '(query "یاگی")))) 0) => "Yagi antenna")
+    (expect (length (visible (update fa '(query "فیلتر")))) => 4)
+    (expect (length (visible (update s '(query "433mhz")))) => 1)))
+(test "Every radio template fits the narrow profiles, localizes and accepts batch edits"
+  (let [fa (update initial '(language fa))]
+    (for-each (fn [d]
+        (let* [edit (update initial (list :open d))
+            s (run edit '(preview) '(series) '(series-text "A,B") '(apply-series) '(series-page 1))]
+          (expect (size-error "M110" (design-stock d)) => #f)
+          (expect (persian? (ui-name fa d)) => #t)
+          (expect (job-count s) => 2)
+          (expect (proof-value s s.field) => "B")
+          (expect s.doc => edit.doc)))
+      (visible (update initial '(radio))))))
+(test "RF attenuator batch advances the drawer and its barcode together"
+  (let* [s (run (opened 129) '(preview) '(series) '(series-text "3 dB,6 dB") '(apply-series) '(series-page 1))
+      saved (decode (encode (run (opened 129) '(save) '(input "Pads") '(save-label))))]
+    (expect (proof-value s 3) => "6 dB")
+    (expect (proof-value s 0) => "F06")
+    (expect (proof-value s 5) => "F06")
+    (expect (v (v (v (car saved.library) 4) 2) 1) => "Attenuator")))
+(test "Batch keeps order and repeats, previews numbered drawers without changing the master"
+  (let* [s series-example last (update s '(series-page 100))]
+    (expect resistor.field => 5)
+    (expect (job-count s) => 5)
+    (expect (v (v s.series 0) 1) => '#("100 Ω" "220 Ω" "1 kΩ" "4.7 kΩ" "1 kΩ"))
+    (expect (proof-value s 5) => "100 Ω")
+    (expect (proof-value last 5) => "1 kΩ")
+    (expect (proof-value last 1) => "A05")
+    (expect (v (v (v last.doc 4) 5) 1) => "10 kΩ")
+    (expect (Studio-series (run s '(series) '(apply-series))) => s.series)
+    (expect (proof-value (run s '(series) '(clear-series)) 5) => "10 kΩ")))
+(test "Batch targets chosen fields and lets the user keep a fixed bin"
+  (let* [s (run resistor '(numbering) '(series-text "10,20") '(apply-series) '(series-page 1))
+      t (run s '(series) '(panel fields) '(field 0) '(apply-series) '(series-page 1))]
+    (expect (proof-value s 1) => "A01")
+    (expect (proof-value t 0) => "20")
+    (expect (proof-value t 5) => "10 kΩ")
+    (expect (Studio-field (run (opened 50) '(pick 6) '(preview) '(series))) => 6)
+    (expect (batch? (run t '(back) '(pick 5) '(delete) '(preview))) => #f)))
+(test "Matching Code 128 and bin text advance together"
+  (let [s (run (opened 52) '(preview) '(series) '(series-text "10 nF,15 nF") '(apply-series) '(series-page 1))]
+    (expect (proof-value s 0) => "A04")
+    (expect (proof-value s 3) => "15 nF")
+    (expect (proof-value s 5) => "A04")))
+(test "A batch refuses empty, excessive or invalid code values and partial paper"
+  (let* [hundred (apply string-append (make-list 100 "R,"))
+      maxed (run resistor (list :series-text hundred) '(apply-series))
+      too-many (run resistor (list :series-text (string-append hundred "R")) '(apply-series))
+      invalid (run (opened 52) '(preview) '(series) '(field 5) '(series-text "10Ω") '(apply-series))]
+    (expect (job-count maxed) => 100)
+    (expect (batch? too-many) => #f)
+    (expect invalid.panel => 'series)
+    (expect (batch? (run resistor '(series-text " , \n") '(apply-series))) => #f)
+    (expect (Studio-panel (run (opened 50) '(fed 5) '(preview) '(series))) => #f)
+    (expect (Studio-op (update (Studio-update maxed {.address "Test" .fed 5}) '(print))) => "")))
+(test "Batch transmits one compact ordered request and retains a partial receipt"
+  (let* [s (update (Studio-update series-example {.address "Test"}) '(print))
+      job (v s.request 2) progress (notice s "progress" "2")
+      stopped (notice progress "fault" "Disconnected")]
+    (expect s.op => "print")
+    (expect (v job 1) => 5)
+    (expect (v job 2) => s.series)
+    (expect (v (Studio-request (update s '(cancel))) 1) => "cancel")
+    (expect stopped.sent => 2)
+    (expect (Studio-request (update stopped '(print))) => s.request)))
+(test "Unavailable or oversized pasted list leaves draft intact"
+  (let [s (update resistor '(series-text "100,220"))]
+    (expect (Studio-input (update s '(series-text #f))) => "100,220")
+    (expect (Studio-input (update s (list :series-text (make-string 7700 #\x)))) => "100,220")))
+
+(defn update-result [s phase]
+  (notice s "release" (json/stringify (vector phase "1.6.1" "1.7.0" "7.4 MB" 100 #t #t))))
+(test "Only idle Home can show the automatic update offer"
+  (expect (Studio-panel (update-result initial "ready")) => :updates)
+  (for-each (fn [s] (expect (Studio-panel (update-result s "ready")) => s.panel))
+    (list (opened 0) (update initial '(stock create)) (update basic '(preview))
+      (Studio-update initial {.op "print"}) (Studio-update initial {.pending "printer"}))))
+(test "Checking GitHub never starts an install or changes printer state"
+  (let* [s (run initial '(tab printer) '(updates)) t (update s '(update-auto))]
+    (expect s.panel => :updates)
+    (expect s.op => "")
+    (expect (v s.request 1) => "update-check")
+    (expect (v t.request 1) => "update-auto")
+    (expect (Studio-request (update s '(update-install))) => s.request)))
+(test "Only an explicit tap on a valid update can start installation"
+  (let* [s (update-result initial "ready") later (update s '(back)) t (update s '(update-install))]
+    (expect later.panel => #f)
+    (expect later.request => initial.request)
+    (expect (Studio-request (update later '(update-install))) => initial.request)
+    (expect (v t.request 1) => "update-install")
+    (expect (Studio-panel (update t '(back))) => :updates)
+    (expect (Studio-panel (update (update-result t "failed") '(back))) => #f)))
+
+(test "All font IDs persist through save, reload, preview and batch copies"
+  (let* [start (run initial '(quick "text") '(input "Drawer 1") '(fonts))
+      ids (map (fn [item] (v item 0)) (visible-fonts start))]
+    (expect (length ids) => 44)
+    (for-each (fn [i]
+        (let* [s (run start (list :font-select i) '(write))
+            d (decode (encode (run s '(save) '(input "Font sample") '(save-label))))
+            t (run s '(preview) '(series) '(series-text "A,B") '(apply-series))]
+          (expect (v (current s) 6) => i)
+          (expect (v (car (layers (car d.library))) 6) => i)
+          (expect (batch? t) => #t)
+          (expect (v (v (v (v (proof-config t) 1) 4) 0) 6) => i))) (iota 44))))
+(test "Filter by style and search by alias, with the current font at the top"
+  (let* [s (run initial '(quick "text") '(fonts))
+      chosen (run s '(font-select 12) '(fonts))]
+    (expect (v (car (visible-fonts chosen)) 1) => "Bangers")
+    (expect (length (visible-fonts (run s '(font-style "Cute")))) => 4)
+    (expect (length (visible-fonts (run s '(font-style "Goofy")))) => 4)
+    (expect (length (visible-fonts (run s '(font-style "Serious")))) => 5)
+    (expect (length (visible-fonts (run s '(font-style "Professional")))) => 5)
+    (expect (length (visible-fonts (run s '(font-query "mono")))) => 3)
+    (expect (length (visible-fonts (run s '(font-query "pixel")))) => 1)
+    (expect (length (visible-fonts (run s '(font-query "zzzzzz")))) => 0)))
+(test "Changing type is a draft until Apply, then supports undo"
+  (let* [s (run basic '(edit) '(input "Still here") '(fonts) '(font-query "Goofy"))
+      back (update s '(back)) picked (update s '(font-select 13))
+      applied (update picked '(write))]
+    (expect back.panel => 'write)
+    (expect back.input => "Still here")
+    (expect back.working => s.working)
+    (expect picked.doc => basic.doc)
+    (expect picked.input => "Still here")
+    (expect (v (current applied) 6) => 13)
+    (expect (Studio-doc (update applied '(undo))) => basic.doc)
+    (expect (update s '(font-select 500)) => s)))
+
+(test "An update opens local notes once and dismissal sends acknowledgment"
+  (let* [news (notice initial "news" "1.8.1")
+      busy (update-result news "available") done (update busy '(back))]
+    (expect news.panel => 'news)
+    (expect busy.panel => 'news)
+    (expect done.panel => #f)
+    (expect done.unread => #f)
+    (expect (v done.request 1) => "news-seen")
+    (expect (Studio-panel (run done '(tab printer) '(tab home))) => #f)))
+(test "Notes stay queued during editing and paper recovery"
+  (let* [editing (notice basic "news" "1.8.1")
+      paused (notice (Studio-update initial {.pending "printer"}) "news" "1.8.1")
+      restored (notice paused "state" "[\"\",\"\"]")]
+    (expect editing.panel => #f)
+    (expect editing.doc => basic.doc)
+    (expect editing.dirty => #t)
+    (expect (Studio-panel (run editing '(back) '(discard))) => 'news)
+    (expect paused.panel => #f)
+    (expect restored.panel => 'news)))
+(test "Reopening notes requires no network request and leaves the printer page intact"
+  (let* [p (update initial '(tab printer)) news (update p '(news)) done (update news '(back))]
+    (expect news.panel => 'news)
+    (expect done.page => 'printer)
+    (expect done.panel => #f)
+    (expect done.request => p.request)))
+
+(test "Persian is opt-in and survives restoring either legacy library"
+  (let* [old (decode "[2,true,[50,50,false],[],\"M110\"]")
+      fa (decode (encode (update old '(language fa))))
+      en (decode (encode (update fa '(language en))))]
+    (expect old.fa => #f)
+    (expect fa.fa => #t)
+    (expect (tr fa "Printer") => "چاپگر")
+    (expect (tr en "Printer") => "Printer")
+    (expect en.profile => "M110")
+    (expect en.night => #t)
+    (expect (Studio-fa (decode "[1,true,[40,40,true],[]]")) => #f)))
+(test "Farsi input finds ten compatible faces in either interface"
+  (let* [s (run initial '(quick "text") '(input "خانه‌ی من ۱۲") '(fonts))
+      chosen (run s '(font-select 37) '(input "خانه‌ی من ۱۲۳") '(write))
+      saved (decode (encode (run chosen '(save) '(input "چای سبز") '(save-label))))
+      a (car (layers (car saved.library)))]
+    (expect (length (visible-fonts s)) => 10)
+    (expect (v (car (visible-fonts s)) 1) => "Vazirmatn")
+    (expect (v a 1) => "خانه‌ی من ۱۲۳")
+    (expect (v a 6) => 37)
+    (expect (v (car saved.library) 0) => "چای سبز")
+    (expect (v (car (visible-fonts (run s '(font-query "نستعلیق")))) 0) => 37)
+    (expect (length (visible-fonts (run s '(font-query "Farsi")))) => 10)
+    (expect (length (visible-fonts (run initial '(quick "text") '(fonts) '(font-style "Farsi")))) => 10)))
+(test "Persian and Arabic keyboard digits work for sizes, not rewritten in labels"
+  (let* [s (run initial '(language fa) '(stock create) '(type-dimension 0 "۴۰") '(type-dimension 1 "٢٥"))
+      t (run s '(apply-stock) '(insert "text") '(input "پکیج ۱۲۳") '(write))]
+    (expect s.draft => '#(40 25 #f))
+    (expect (v (current t) 1) => "پکیج ۱۲۳")
+    (expect (v (current t) 6) => 34)))
+(test "Persian names find components without changing the label artwork"
+  (let* [s (run initial '(language fa) '(tab templates) '(query "مقاومت"))
+      t (run initial '(language fa) '(quick "text") '(back) '(insert "art") '(symbol-search "خازن"))]
+    (expect (v (car (visible s)) 0) => "Resistor")
+    (expect (v (car (visible-symbols t)) 0) => "Capacitor")))
+(test "Batch values accept Persian commas while preserving join controls"
+  (let* [s (run basic '(preview) '(series) '(series-text "پیچ، مهره؛ نیم‌فاصله") '(apply-series))]
+    (expect (job-count s) => 3)
+    (expect (v (v (v s.series 0) 1) 2) => "نیم‌فاصله")))
+
+(test "IRANSans import is opt-in and separate from the bundled catalog"
+  (let* [s (run initial '(quick "text") '(input "کابل ۱۲۳") '(fonts))
+      importing (update s '(import-iran))
+      cancelled (notice importing "done" "dismiss")
+      complete (notice (notice importing "iran-ready" "") "done" "import-iran")
+      reopened (run complete '(fonts) '(font-query "Iran Sans"))
+      stored (decode (encode (run complete '(write) '(save) '(input "ایران") '(save-label))))]
+    (expect (offer-iran? s) => #t)
+    (expect (update s (list :font-select iran-id)) => s)
+    (expect (v importing.request 1) => "import-iran")
+    (expect cancelled.panel => :fonts)
+    (expect cancelled.iran-sans => #f)
+    (expect complete.input => "کابل ۱۲۳")
+    (expect (v complete.working 6) => iran-id)
+    (expect (v (car (visible-fonts reopened)) 0) => iran-id)
+    (expect (v (car (layers (car stored.library))) 6) => iran-id)))
+
+(test "Theme changes commit once and ignore canceled or stale frame callbacks"
+  (let* [waiting (update initial '(prepare-wave)) canceled (update waiting '(prepare-wave))
+      again (update canceled '(prepare-wave)) stale (update again '(native-service theme "ready" "1"))
+      done (update stale '(native-service theme "ready" "2"))]
+    (expect waiting.night => #f)
+    (expect canceled.night => #f)
+    (expect stale.night => #f)
+    (expect done.night => #t)
+    (expect (Studio-night (update done '(native-service theme "ready" "2"))) => #t)
+    (expect (Studio-wave (decode (encode done))) => 0)))
+
+(test "Align both axes, including odd widths, undo, redo and no-op"
+  (let* [s (run (opened 0) '(pick 1) '(placement)) a (current s)
+      tl (run s '(align-layer snap-top) '(align-layer snap-left))
+      br (run tl '(align-layer snap-bottom) '(align-layer snap-right))
+      middle (run br '(align-layer snap-middle) '(align-layer snap-center))
+      c (update br '(align-layer snap-both))]
+    (expect (current tl) => (change a 2 0 3 0))
+    (expect (current br) => (change a 2 (- 400 (v a 4)) 3 (- 240 (v a 5))))
+    (expect (current c) => (change a 2 (div (- 401 (v a 4)) 2) 3 (div (- 241 (v a 5)) 2)))
+    (expect c.doc => middle.doc)
+    (expect (Studio-past (update c '(align-layer snap-both))) => c.past)
+    (expect (Studio-doc (update c '(undo))) => br.doc)
+    (expect (Studio-doc (run c '(undo) '(redo))) => c.doc)
+    (expect (Studio-panel (update c '(back))) => #f)
+    (expect (Studio-panel (update c '(native-view label "pick" "-1" 0 0))) => #f)))
+(test "Reference alignment leaves the other layer untouched"
+  (let* [s (run (opened 0) '(pick 0) '(placement) '(reference 1))
+      other (v (v s.doc 4) 1) out (update s '(align-layer snap-left))
+      turned (run s '(back) '(rotate) '(placement) '(align-layer snap-bottom))]
+    (expect (v (current out) 2) => (v other 2))
+    (expect (v (v out.doc 4) 1) => other)
+    (expect (+ (v (current turned) 3) (v (current turned) 5)) => 240)
+    (expect (update s '(reference 0)) => s)))
+(test "Round alignment uses the outer corners and never shrinks the layer"
+  (let* [s (opened 2) a (change (car (layers s.doc)) 2 120 3 64 4 80 5 192)
+      round-doc (change s.doc 4 (vector a))
+      source (Studio-update s {.pick 0 .doc round-doc})
+      left (update source '(align-layer snap-left)) right (update source '(align-layer snap-right))]
+    (expect (current left) => (change a 2 32))
+    (expect (current right) => (change a 2 208))))
+
+(test "Centering on a round label checks the final position, including both new axes"
+  (let* [s (opened 2) chip (change (car (layers s.doc)) 2 120 3 0 4 80 5 80)
+      shifted (change chip 2 180 3 130) d (change s.doc 4 (vector chip shifted))
+      start (Studio-update s {.pick 0 .doc d .reference 1 .panel :placement})
+      rejected (update start '(align-layer snap-right))
+      moved (update start '(align-layer snap-both))]
+    (expect rejected.doc => d)
+    (expect rejected.past => '())
+    (expect (current moved) => shifted)))
+
+(test "Workshop preview, draft and reprint preserve the label"
+  (let* [d (list-ref starters 50) rows '#(#(5 #("1 kΩ" "10 kΩ")) #(1 #("A01" "A02")))
+      next (update initial (list :workshop-result (vector "resistors" d rows)))
+      restored (update initial (list :resume-draft (vector d 5 rows)))
+      reprint (update initial (list :workshop-result (vector "reprint" (queue-data next) 0)))]
+    (expect next.page => :preview)
+    (expect (job-count restored) => 2)
+    (expect (job-count reprint) => 2)
+    (expect restored.dirty => #t)
+    (expect restored.doc => d)
+    (expect reprint.op => "")))
+(test "Custom face from the font picker and interrupted text entry"
+  (let* [enter (run initial '(quick "text") '(input "Mixed 10kΩ") '(fonts))
+      picked (update enter (list :workshop-result (vector "font" (make-string 64 #\a) 0)))
+      reopened (update initial (list :resume-draft (vector picked.doc -1 '#() picked.working picked.input #f #f)))
+      accepted (update reopened '(write))
+      face (v (v (current accepted) 14) 13)]
+    (expect reopened.panel => :write)
+    (expect reopened.input => "Mixed 10kΩ")
+    (expect (string-length face) => 64)))
+(test "Workshop additions can be undone and locked layers cannot be nudged or deleted"
+  (let* [d (list-ref starters 50) items (v d 4)
+      frozen (list->vector (append (vector->list (v items 5)) (list '#(1 0 0 0 0 3 3 3 0 0 0 100 100 "" 0 0 0 0 180))))
+      start (opened 50)
+      lock (update start (list :workshop-result (vector "layers" (change items 5 frozen) 5)))
+      move (run lock '(adjust 2 3) '(delete))
+      undo (update move '(undo))]
+    (expect (current move) => frozen)
+    (expect undo.doc => start.doc)))
+(test "Library restore gives each copy an independent identity"
+  (let* [d (list-ref starters 50)
+      s (update initial (list :workshop-result (vector "library" (vector d d) 0)))
+      t (update s (list :workshop-result (vector "appearance" 2 #t)))
+      u (decode (encode t))]
+    (expect (= 2 (length u.library)) => #t)
+    (expect (equal? (v (car u.library) 7) (v (cadr u.library) 7)) => #f)
+    (expect u.color => 2)
+    (expect u.black => #t)))

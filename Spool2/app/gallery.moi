@@ -1,0 +1,176 @@
+(library (app gallery)
+  (export library-page tabs theme-x)
+  (import
+    (open app/model)
+    (open app/printers)
+    (open app/style)
+    (open app/media)
+    moi/canvas
+    moi/view
+    moi/motion
+    moi/layout)
+  (defn brand-name [s]
+    (paint :brand 56 (fn [w h]
+        (let* [fill (ink s) show (>= w 100)
+            word (canvas/measure-text 32 "Spool" font :bold)
+            px (if show (min 32 (floor (/ (* 32 (- w 46)) (layout/width word)))) 32)
+            size (if show (+ 44 (layout/width (canvas/measure-text px "Spool" font :bold))) 35)
+            x (if s.fa (max 0 (- w size)) 0)]
+          (rect (+ x 15) 35 20 7 3 fill)
+          (ball (+ x 15) 27 15 fill) (ball (+ x 15) 27 8 (bg s)) (ball (+ x 15) 27 3.6 fill)
+          (when show (title (+ x 44) 27 "Spool" px fill #f))))))
+  (defn printer-width [s] (if (brother? s.profile) 138 (if (meva? s.profile) 124 108)))
+  (defn printer-button [s]
+    (view/size (printer-width s) 52
+      (tap :home-printer (if s.fa (string-append "چاپگر " s.profile) (string-append s.profile " printer")) '(printer) 52 (fn [tree node w h]
+          (rect 0 6 w 40 20 (tint s))
+          (icon :printer 22 26 19 (ink s)) (title 38 26 s.profile (if (> (string-length s.profile) 5) 13 14) (ink s) (- w 59))
+          (ball (- w 17) 26 4.5 (if (equal? "" s.address) (weak s) #x10ad80))))))
+  (defn theme-x [s w]
+    (let [offset (if (eq? s.page :home) (+ 43 (printer-width s)) (if s.fa 89 101))]
+      (if s.fa offset (- w offset))))
+  (defn head [s w]
+    (let [home (eq? s.page :home)]
+      (hstack :top 4
+        (list (view/size (- w (if home (+ 54 (printer-width s)) 112)) 56
+            (if home (brand-name s) (bar-label s :name (if (eq? s.page :saved) (tr s "Saved") (tr s "Templates")))))
+          (hstack :actions 4 (list
+              (round-button s :night (if s.night :sun :moon)
+                (if s.night (tr s "Switch to light mode") (tr s "Switch to dark mode")) '(night))
+              (if home (printer-button s) (round-button s :new :add (tr s "New label") '(stock create)))))))))
+  (defn sparkle [x y r]
+    (canvas/translate x y (fn []
+        (canvas/scale r r (fn []
+            (canvas/fill-path '((0 -1) (.31 -.31) (1 0) (.31 .31) (0 1) (-.31 .31) (-1 0) (-.31 -.31)) brand))))))
+  (defn hero [s w]
+    (let [ht (limit (* w .51) 166 232)]
+      (tap :create (tr s "Create a new label") '(stock create) ht
+        (fn [tree node width h]
+          (let* [p (view/root-animation tree :intro) r (min (* width .5) h) x (- width r 5)
+              left (if s.fa 12 (if (< w 330) 15 22)) right (if s.fa (- x 4) (+ x 8)) mid (- h 64)]
+            (rect 0 0 width h 28 (canvas/linear-gradient :horizontal #xe0d6ff #xbda5ff))
+            (canvas/opacity .17 (fn [] (ball (- width (* .55 r)) (* h .5) (* .46 r) #xffffff)))
+            (canvas/translate (+ x (* 36 (- 1 p))) (* .5 h)
+              (fn [] (canvas/rotate (* .26 (- 1 p)) (fn [] (hero-picture 0 (* -.5 r) r)))))
+            (let [y (+ 26 (* 6 (sin (* p 3.14159))))]
+              (sparkle (+ x 8) y 7) (sparkle (+ x 18) (- y 7) 3.5))
+            (title left (* h .238) (tr s "New label") (min 31 (* w (if s.fa (if (< w 330) .069 .074) .077))) brand (- right left))
+            (let* [y (* h .46) action-width (min 121 (* .425 w))
+                bx (if s.fa (- right action-width) left)]
+              (sample (if s.fa (- right 18) left) (- y 9) 18 18 (if (v s.stock 2) 9 5) (finish-of s.stock))
+              (fitted-size s s.stock (if s.fa left (+ left 24)) y (- right left 24) 14 brand #f)
+              (rect bx mid action-width 43 21 brand)
+              (icon :add (if s.fa (- right 26) (+ left 22)) (+ mid 21) 19 #xffffff)
+              (if s.fa
+                (center (+ bx (* .38 action-width)) (+ mid 21) (tr s "Create") 16 #xffffff (- action-width 52))
+                (title (+ left 40) (+ mid 21) (tr s "Create") 16 #xffffff 70))))))))
+  (defn quick [s kind label tint-index]
+    (view/enter-from 0 (+ 7 (* tint-index 3)) (motion/tween .28 :ease-out)
+      (tap kind label (list :quick kind) 94 (fn [tree node w h]
+          (let [x (* .5 w)]
+            (rect (- x 27) 4 54 52 18 (color tint-index))
+            (icon (string->symbol kind) x 30 25 brand)
+            (center x 74 label 14 (ink s) w))))))
+  (defn template-art [d i w h]
+    (let* [aw (* w .81) ah (* h .72) k (min (/ aw (v d 1)) (/ ah (v d 2)))
+        tw (* k (v d 1)) th (* k (v d 2)) r (if (v d 3) (* .5 th) 7)
+        x (* -.5 tw) y (* -.5 th)]
+      (canvas/translate (* .5 w) (* .5 h)
+        (fn [] (canvas/rotate (if (even? i) -.053 .053)
+            (fn []
+              (canvas/opacity .16 (fn [] (guard (e [else #f]) (canvas/shadow (layout/bounds x (+ y 3) tw th) r 7 #x412d4e))))
+              (rect x y tw th r #xffffff)
+              (if (v d 3)
+                (let [side (* .69 tw)]
+                  (canvas/fitted-image (format "tiles/~a.png" i)
+                    (layout/bounds (* -.5 side) (* -.5 side) side side) :contain))
+                (canvas/fitted-image (format "tiles/~a.png" i) (layout/bounds x y tw th) :contain))))))))
+  (defn tile [s d idx width ht]
+    (let* [built (starter-index d)
+        saved (eq? s.page :saved) label-x (if (and saved s.fa) 46 3) name (if built (ui-name s d) (v d 0))
+        key (if built (format "starter~a" built) (v d 7))]
+      (view/size width (+ ht 66)
+        (row-stack key (+ ht 66)
+          (list
+            (view/at 0 0 width (+ ht 66)
+              (view/gestures (fn [e] (and (eq? (car e) :long-press) (list :peek d)))
+                (tap :open name (list :open d) (+ ht 66)
+                  (fn [tree node w h]
+                    (rect 0 0 w ht 20 (color (v d 6)))
+                    (when built (template-art d built w ht))
+                    (start-title s label-x (+ ht 19) name 15 (ink s) (- w (if saved 49 6)))
+                    (fitted-size s (design-stock d) label-x (+ ht 44) (- w (if saved 49 6)) 13 (weak s) #f)))))
+            (and (not built) (view/at 6 4 (- width 12) (- ht 8)
+                (paper s :thumb (display-config s d "tile" -1) (- ht 8))))
+            (and saved (view/at (if s.fa 0 (- width 46)) ht 46 48
+                (round-button s :menu :more (tr s "Design options") (list :menu d)))))))))
+  (defn grid [s w docs key]
+    (let [ht (limit (* (- w 14) .36) 103 166)]
+      (flow-grid s key w (cond
+          (when (>= w 944) => 4)
+          (when (>= w 712) => 3)
+          (else => 2)) 14 6 (+ ht 66) docs
+        (fn [d i tw] (tile s d i tw ht)))))
+  (defn section [s name tab]
+    (tap tab name (if (memq tab '(electronics radio gothic)) (list tab) (list :tab tab)) 44 (fn [tree node w h]
+        (title (if s.fa 96 0) 21 name 22 (ink s) (- w 96))
+        (title (if s.fa 18 (- w 77)) 21 (tr s "See all") 14 (accent s) 54)
+        (icon (if s.fa :back :arrow) (if s.fa 10 (- w 12)) 21 18 (accent s)))))
+  (defn home [s w]
+    (list-column :start 12
+      (list (hero s w)
+        (hstack :quick 1 (map (fn [k l i] (view/size (/ (- w 3) 4) 94 (quick s k l i)))
+            '("text" "picture" "qr" "barcode") (list (tr s "Text") (tr s "Image") (tr s "QR code") (tr s "Barcode")) '(1 3 0 4)))
+        (hstack :workshop 8 (list
+            (view/size (/ (- w 8) 2) 46 (mini-btn s :workshop (tr s "Workshop") '(workshop "home") #f))
+            (view/size (/ (- w 8) 2) 46 (mini-btn s :recent-jobs (tr s "Print history") '(workshop "history") #f))))
+        (and (pair? s.library) (section s (tr s "Recent") :saved))
+        (and (pair? s.library) (grid s w (list-head s.library (min 2 (length s.library))) :recent))
+        (section s (tr s "Templates") :templates)
+        (grid s w (list-head starters 4) :samples)
+        (section s (tr s "Electronics") :electronics)
+        (grid s w (list-head (list-tail starters 50) (if (>= w 944) 4 2)) :circuits)
+        (section s (tr s "RF & Comms") :radio)
+        (grid s w (list-head (list-tail starters 115) (if (>= w 944) 4 2)) :radio-samples)
+        (section s (tr s "Gothic") :gothic)
+        (grid s w (list-head (list-tail starters 100) (if (>= w 944) 4 2)) :gothic-samples))))
+  (defn library-page [s w h]
+    (let* [inner (- w 36) home? (eq? s.page :home)
+        docs (if home? '() (visible s)) n (length docs) step 10
+        index (min s.batch (div (max 0 (- n 1)) step)) skip (* index step)
+        items (list-head (list-tail docs skip) (min step (- n skip)))
+        pages (> n step)]
+      (page-frame s.page w h (head s (- w 32))
+        (if home? (home s inner)
+          (list-column :browse 10
+            (list (and (eq? s.page :saved) (mini-btn s :projects (tr s "Project files") '(workshop "files") #f))
+              (view/size inner 50 ((if s.focus-search view/autofocus (fn [x] x)) (view/field (if s.focus-search :focused :search)
+                    (if (eq? s.page :saved) (tr s "Search designs") (tr s "Search names, values or part numbers"))
+                    s.query (fn [str] (list :query str)))))
+              (filters s :filters inner (category-list s) s.category :category :categories)
+              (if (null? docs)
+                (list-column :empty 8 (list
+                    (paint :message 168 (fn [w h]
+                        (ball (* .5 w) 67 34 (tint s))
+                        (icon :bookmark (* .5 w) 67 26 (accent s))
+                        (center (* .5 w) 136 (if (and (eq? s.page :saved) (null? s.library))
+                            (tr s "Your saved designs will live here") (tr s "No matching designs")) 17 (ink s) w)))
+                    (action s :new (tr s "Create a label") '(stock create))))
+                (grid s inner items :designs)))))
+        (and pages (pager s (- w 32) n index step :batch (if (eq? s.page :saved) "design" "template")))
+        (if pages 50 0) (if home? :body (format "gallery~a" index)))))
+  (defn tabs [s w]
+    (let [step (/ w 4)]
+      (row-stack :tabs 72 (list
+          (animated :base 72 (fn [tree node w h]
+              (rect 0 0 w 72 0 (surface s)) (rect 0 0 w 1 0 (tint s))
+              (let* [offset (* step (+ .5 (view/root-animation tree :tab))) x (if s.fa (- w offset) offset)]
+                (rect (- x 28) 7 56 33 17 #xd4c4ff))))
+          (apply view/row :nav 0 :center
+            (map (fn [tab label sym]
+                (let [active (eq? tab s.page)]
+                  (view/size step 72 (view/selected active
+                      (tap tab label (list :tab tab) 72 (fn [tree node width h]
+                          (icon sym (* .5 width) 23 (if active 22 21) (if active brand (weak s)))
+                          (center (* .5 width) 55 label 12 (if active (ink s) (weak s)) width)))))))
+              '(home templates saved printer) (list (tr s "Home") (tr s "Templates") (tr s "Saved") (tr s "Printer")) '(home2 grid bookmark printer))))))))

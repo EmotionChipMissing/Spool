@@ -1,0 +1,34 @@
+(library (app shortcuts)
+  (export shortcut widget-labels widget-open)
+  (import
+    (open app/model)
+    (open app/workshop))
+  (defn recent [s]
+    (or (find (fn [item] (= s.pin (v item 0))) s.history) (and (pair? s.history) (car s.history))))
+  (defn widget-labels [s]
+    (let [row (recent s)]
+      (vector (string-append "Spool   ·   " (tr s "Reprint"))
+        (if row (ui-name s (v (v (v row 1) 0) 1)) (tr s "Print history")))))
+  (defn widget-open [s]
+    (let [row (recent s)]
+      (cond
+        (when (or s.dirty s.panel s.scanning (not (equal? s.pending "")) (not (equal? "" s.op))
+            (not (memq s.page '(home templates saved printer))) s.connected-from)
+          => (Studio-update s {.notice "Finish this task before reprinting."}))
+        (when row => (update s (list :workshop-result (vector "reprint" (v row 1) 0))))
+        (else => (workshop-event s '(tools-open history))))))
+  (defn shortcut [s action]
+    (let [editor (eq? s.page :editor) key (string->symbol action)]
+      (cond
+        (when (or s.panel s.ink-mode s.scanning s.drag (not (equal? "" s.op)) (not (equal? s.pending ""))
+            (not (memq s.page '(home templates saved editor)))) => s)
+        (when (eq? key :palette) => (workshop-event s '(tools-open commands)))
+        (when (and (not editor) (eq? key :new)) => (update s '(stock create)))
+        (when (and (not editor) (eq? key :search))
+          => (Studio-update (update s (if (eq? s.page :saved) '(tab saved) '(tab templates))) {.focus-search #t}))
+        (when (not editor) => s)
+        (when (memq key '(save preview copy undo redo delete)) => (update s (list key)))
+        (when (memq key '(left right up down left10 right10 up10 down10))
+          => (update s (list :nudge (if (memq key '(left right left10 right10)) 2 3)
+              (* (if (memq key '(left left10 up up10)) -1 1) (if (memq key '(left10 right10 up10 down10)) 8 1)))))
+        (else => s)))))

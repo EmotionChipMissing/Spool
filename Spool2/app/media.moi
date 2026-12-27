@@ -1,0 +1,85 @@
+(library (app media)
+  (export sample picker size-grid size-rows)
+  (import
+    (open app/model)
+    (open app/printers)
+    (open app/style)
+    moi/view
+    moi/motion
+    moi/canvas
+    moi/layout)
+
+  ;; The same full-face photos are cached by Moi and the Android sheet.
+  (defn sample [x y w h radius index]
+    (let [unit (min w h)]
+      (case index
+        [(1 2 4 5)
+          (canvas/masked-image (format "stock/~a.png" index)
+            (if (and (= w h) (>= (* 2 radius) w)) "stock/round.png" "stock/rect.png")
+            (layout/bounds x y w h) :alpha)]
+        [(0 6 7) (rect x y w h radius (case index [(6) #xfff562] [(7) #xf6d2b8] [else #xffffff]))]
+        [(3)
+          ;; Miniature of the clear film for the paper picker and size chips.
+          (let* [edge (max .85 (* unit .02)) inner (max 0 (- radius edge))]
+            (rect x y w h radius
+              (canvas/linear-gradient .85 '((0 #xffffff) (.4 #xb5b3cc) (.7 #x9394b7) (.9 #xb4c5ff) (1 #xffffff))))
+            (rect (+ x edge) (+ y edge) (- w (* 2 edge)) (- h (* 2 edge)) inner
+              (canvas/linear-gradient 1.24 '((0 #x928eae) (.15 #xc8c8df) (.29 #x89859f) (.73 #x78758f) (1 #xb2bde4))))
+            (rect x y w h radius
+              (canvas/radial-gradient .2 .14 .24 '((0 #xffffff .89) (.42 #xffffff .28) (1 #xffffff 0)))))])))
+  (defn chip [s index w]
+    (let* [stock s.draft name (v finishes index) active (= (finish-of stock) index)]
+      (view/size w 46
+        (view/selected active
+          (tap name (tr s name) (list :finish index) 46 (fn [tree node w h]
+              (let [x (* w .5) r (min 15 (- (* w .5) 6))]
+                (when active (ball x 23 (+ r 4.5) (accent s)) (ball x 23 (+ r 2.4) (bg s)))
+                (ball x 23 (+ r .8) (if s.night #x656176 #xdad6e4))
+                (sample (- x r) (- 23 r) (* 2 r) (* 2 r) r index)
+                (when active (ball x 23 8.5 brand) (icon :check x 23 13 #xffffff)))))))))
+  (defn picker [s w]
+    (let* [d s.draft circle (v d 2) index (finish-of d)
+        cap (head-width s.profile) n (vector-length finishes)]
+      (list-column :material 4 (list
+          (view/animate :width (limit (v d 0) 20 150) (motion/spring 4 .88)
+            (view/animate :height (limit (v d 1) 6 150) (motion/spring 4 .88)
+              (animated :stock 96 (fn [tree node w h]
+                  (let* [x (view/animated node :width) y (if circle x (view/animated node :height))
+                      left (min 138 (* w .42)) k (min (/ (- left 26) x) (/ 70 y)) bw (* x k) bh (* y k)
+                      ox (* .5 (- left bw)) oy (* .5 (- h bh))
+                      r (if circle (* .5 bw) 5) room (- w left 8)]
+                    (rect 0 0 w h 20 (if s.night #x373149 #xede7ff))
+                    (canvas/opacity .1 (fn [] (guard (e [else #f]) (canvas/shadow (layout/bounds ox (+ oy 2) bw bh) r 6 brand))))
+                    (sample ox oy bw bh r index)
+                    (title left 25 (tr s (finish-name d)) 17 (ink s) room)
+                    (fitted-size s d left 49 room 14 (ink s) #f)
+                    (start-text s left 72 (if (brother? s.profile) (tr s "TZe · 2 mm end margins")
+                        (format (tr s "~a  ·  ~a mm max print") s.profile (size-number s cap))) 12 (weak s) room))))))
+          (hstack :finishes 0 (map (fn [i] (chip s i (/ w n))) (iota n)))))))
+  (defn options [s]
+    (let* [round (v s.draft 2) sizes (size-options round) roll (max-width s.profile)
+        presets (cond
+          (when (brother? s.profile) =>
+            (map (fn [n] (vector n (if (tape-pins (v s.draft 1)) (v s.draft 1) 12) #f)) '(30 40 50 60 80 100 120 150)))
+          (when (and (kitty? s.profile) (not round)) => '(#(58 30 #f) #(58 50 #f) #(58 80 #f) #(58 100 #f) #(48 48 #f) #(48 80 #f)))
+          (when (and (pocket? s.profile) (not round)) => '(#(53 30 #f) #(53 50 #f) #(53 75 #f) #(53 100 #f) #(48 30 #f) #(48 48 #f) #(40 30 #f) #(30 20 #f)))
+          (when (and (meva? s.profile) (not round)) => (append (list (vector roll 30 #f) (vector roll 50 #f)) sizes))
+          (else => sizes))]
+      (filter (fn [item] (not (size-error s.profile item))) presets)))
+  (defn columns [s w] (if (or (>= w 500) (and (v s.draft 2) (>= w 340))) 3 2))
+  (defn size-rows [s w]
+    (let [n (columns s w)] (div (+ (length (options s)) (- n 1)) n)))
+  (defn size-grid [s w]
+    (let* [items (options s) n (columns s w) step (/ (- w (* 6 (- n 1))) n)]
+      (list-column :presets 0 (map (fn [row]
+            (hstack row 6 (map (fn [col]
+                  (let [index (+ (* row n) col)]
+                    (view/size step 44
+                      (if (>= index (length items)) (view/spacer col)
+                        (let* [item (list-ref items index) selected (equal? item (with-finish s.draft 0))]
+                          (view/selected selected
+                            (tap col (size-title s item) (list :preset item) 44 (fn [tree node width height]
+                                (rect 0 3 width 38 14 (if selected #xd2c1ff (tint s)))
+                                (fitted-size s item (* .5 width) 22 (- width 8) 13 (if selected brand (ink s)) #t)))))))))
+                (iota n))))
+          (iota (size-rows s w)))))))

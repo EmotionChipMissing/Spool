@@ -1,0 +1,36 @@
+(import
+  (open moi/test)
+  (open app/model)
+  (open app/legacy)
+  (open app/releases)
+  moi/json)
+(test "1.x history pins, paper corrections and editing preferences migrate together"
+  (let* [d (car starters) job (vector (vector "proof" d) 2)
+      log (json/stringify (vector (vector 1700000000000 job)))
+      data (json/object (cons "history" log) (cons "widgetPin" 1700000000000)
+        (cons "cal/M220/50/50/false/0/x" 5) (cons "cal/M220/50/50/false/0/y" -8)
+        (cons "cal/M220/50/50/false/0/dark" 140) (cons "rulers" #t) (cons "snap" #f))
+      prefs (legacy-tools data initial)]
+    (expect (v prefs 0) => (vector (vector 1700000000 job 2)))
+    (expect (v prefs 1) => '#(#("M220/50/50/#f/0" 5 -8 140)))
+    (expect (v prefs 2) => #f)
+    (expect (v prefs 3) => #t)
+    (expect (v prefs 7) => 140)
+    (expect (v prefs 8) => 1700000000)))
+(test "An empty Android preferences map starts with no phantom history or pin"
+  (let [p (legacy-tools (json/object) initial)]
+    (expect (v p 0) => '#())
+    (expect (v p 8) => -1)))
+(defn upload [name]
+  (json/object (cons "name" name) (cons "size" 123) (cons "state" "uploaded")
+    (cons "browser_download_url" (string-append "https://github.com/EmotionChipMissing/Spool/releases/download/v2.0.0/" name))
+    (cons "digest" (string-append "sha256:" (make-string 64 #\a)))))
+(defn feed [meta]
+  (vector (json/object (cons "tag_name" "v2.0.0") (cons "draft" #f) (cons "prerelease" #f)
+      (cons "assets" (vector (upload "SpoolMoi.apk") (upload "Spool-Windows-x64-signed.zip") (upload meta))))))
+(test "Keep the Android upgrade asset and isolate the replacement Windows runtime from the legacy updater"
+  (let [rows (feed "Spool-Windows-x64-v2.update.json")]
+    (expect (v (choose-release rows :android "1.14.1") 0) => "2.0.0")
+    (expect (choose-release rows :android "2.0.0") => #f)
+    (expect (v (choose-release rows :windows "1.99.0") 0) => "2.0.0")
+    (expect (choose-release (feed "Spool-Windows-x64.update.json") :windows "1.99.0") => #f)))

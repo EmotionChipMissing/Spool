@@ -1,0 +1,27 @@
+(import
+  (open moi/test)
+  (open app/model)
+  (open app/wire))
+(defn sample [profile w h]
+  (let [rgba (make-bytevector (* 4 w h) 255)]
+    (do ([i 0 (+ i 1)]) ((= i 3)) (bytevector-u8-set! rgba i 0))
+    (thermal-raster profile rgba w h 160 #f)))
+(test "M220 raster uses MSB first, little-endian rows, and the Q198 trailer"
+  (let* [r (sample "M220" 400 400) b (frame-job "M220" r)]
+    (expect (bytevector-length b) => 20016)
+    (expect (map (fn [i] (bytevector-u8-ref b i)) (iota 9)) => '(29 118 48 0 50 0 144 1 128))
+    (expect (map (fn [i] (bytevector-u8-ref b (+ 20008 i))) (iota 8)) => '(31 240 5 0 31 240 3 0))))
+(test "M221 is centered on its 576-dot head"
+  (let [b (frame-job "M221" (sample "M221" 400 400))]
+    (expect (bytevector-u8-ref b 15) => 72)
+    (expect (bytevector-u8-ref b 30) => 128)))
+(test "Pocket bands and receipt strips never inherit gap commands"
+  (expect (bytevector-length (frame-job "M02" (sample "M02" 384 400))) => (+ 5 3 16 (* 48 400)))
+  (expect (bytevector-length (frame-job "M02S" (sample "M02S" 576 1772))) => (+ 5 3 56 (* 72 1772)))
+  (expect (bytevector-length (frame-job "TP-P300" (sample "TP-P300" 576 400))) => (+ 72 (* 72 400))))
+(test "Reject blank jobs and handle partial mode replies"
+  (expect-raises condition? (frame-job "M220" (thermal-raster "M220" (make-bytevector 51200 255) 160 80 160 #t)))
+  (expect (parse-mode #vu8(26 12)) => #f)
+  (expect (parse-mode #vu8(2 1 26 12 10)) => :gap)
+  (expect (parse-mode #vu8(26 12 11 0)) => :continuous)
+  (expect (profile-for "Q198-test") => "M220"))

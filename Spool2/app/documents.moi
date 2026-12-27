@@ -1,0 +1,164 @@
+(library (app documents)
+  (export document-event document-request document-resume sample-event?)
+  (import
+    moi
+    moi/documents
+    moi/json
+    moi/system
+    moi/view
+    moi/files
+    moi/async
+    moi/canvas
+    moi/layout
+    moi-imaging:imaging
+    (open app/upgrade)
+    (open app/model)
+    (open app/codec)
+    (open app/projects)
+    (open app/geometry)
+    (open app/render))
+  (def pending #f)
+  (def sampling #f)
+  (def resume-attempts #f)
+  (defn mobile? [] (eq? (system/platform) :android))
+  (defn forget-ticket []
+    (when (mobile?)
+      (guard (e [else #f])
+        (let [root (asset-root)]
+          (when (files/exists? root "picker.json") (files/remove-file! root "picker.json"))
+          (when (files/exists? root "picker.png") (files/remove-file! root "picker.png"))))))
+  (defn save-ticket [s op]
+    (when (mobile?)
+      (let [root (asset-root)]
+        (forget-ticket)
+        ;; Save the actual proof. A later launch can have different print settings.
+        (when (eq? op :export)
+          (files/write-bytes! root "picker.png" (imaging/encode (proof-image (proof-config s) (correction s)) :png)))
+        (files/write-text! root "picker.json" (json/stringify (vector (symbol->string op)
+              s.doc s.pick s.dirty s.series s.working s.target s.input
+              (and (eq? op :backup) (list->vector s.library))))))))
+  (defn resume-editor [s a op]
+    (let [font-panel (and (memq op '(custom-font import-iran)) :write)
+        page (if (eq? op :export) :preview :editor)
+        design (v a 1) pick (v a 2) dirty (v a 3) batch (v a 4)
+        work (v a 5) target (v a 6) text (v a 7)]
+      (Studio-update s {.doc design .pick pick .dirty dirty .series batch
+          .working work .target target .input text .panel font-panel .page page .op "document"})))
+  (defn resume-operation [s a]
+    (let [op (string->symbol (v a 0))]
+      (unless (and (memq op '(open open-project backup save-project export custom-font import-iran))
+          (or (not (eq? op :backup)) (equal? (v a 8) (list->vector s.library)))
+          (or (not s.dirty) (equal? s.doc (v a 1))))
+        (error 'document "Different session"))
+      (let [t (if (memq op '(open-project backup)) (Studio-update s {.op "document"}) (resume-editor s a op))]
+        (set! pending op)
+        (set! resume-attempts 18)
+        t)))
+  (defn document-resume [s]
+    (guard (e [else (forget-ticket) (Studio-update s {.notice "Reopen the file picker."})])
+      (when (mobile?) (clean-temp))
+      (if (and (mobile?) (files/exists? (asset-root) "picker.json"))
+        (resume-operation s (json/parse (files/read-text (asset-root) "picker.json"))) s)))
+  (defn sample-event? [e] (and sampling (eq? (car e) :service-reply) (eq? (cadr e) :os) (equal? (caddr e) sampling)))
+  (defn clean-temp []
+    (let [root (asset-root)]
+      (for-each (fn [name] (when (files/exists? root name) (files/remove-file! root name))) '("sample.bin" "sample.bin.png"))))
+  (defn finish [s msg] (set! pending #f)
+    (set! resume-attempts #f)
+    (forget-ticket)
+    (moi/with-effects (Studio-update s {.op "" .notice msg}) (moi/after :clear 5)))
+  (defn document-request [s op]
+    (if pending s (guard (e [else (finish s "Cannot open the system file picker.")])
+        (save-ticket s op)
+        (let [ok (case op
+              [(open) (documents/open! '("png" "jpg" "jpeg" "webp") #f)]
+              [(open-project) (documents/open! '("spool") #f)]
+              [(import-iran custom-font) (documents/open! '("ttf" "otf") #f)]
+              [(export) (documents/save! "Label.png")]
+              [(save-project) (documents/save! "Label.spool")]
+              [(backup) (and (pair? s.library) (documents/save! "Spool-library.spool"))]
+              [else #f])]
+          (if ok (begin (set! pending op)
+              (moi/with-effects (Studio-update s {.op "document" .notice ""}) (moi/after :picker .12)))
+            (finish s (if (and (eq? op :backup) (null? s.library))
+                "Save a design before backing up." "Cannot open the system file picker.")))))))
+  (defn load-doc [s handle]
+    (let* [op pending dest (documents/locator handle) root (asset-root)
+        output (and (eq? op :export) (if (mobile?) (files/read-bytes root "picker.png")
+            (imaging/encode (proof-image (proof-config s) (correction s)) :png)))]
+      (moi/with-effects s
+        (async/perform :transfer
+          (fn [progress cancelled?]
+            (let [file (documents/from-path dest #f)]
+              (case op
+                [(open-project) (unpack-project (documents/read-bytes file 67108864))]
+                [(import-iran custom-font)
+                  (let [bytes (documents/read-bytes file 8388608)]
+                    (vector bytes (font-fingerprint bytes)))]
+                [(open)
+                  (let [bytes (documents/read-bytes file 16777216)]
+                    (if (imaging/inspect-image bytes 2097152) bytes
+                      (begin (clean-temp) (files/write-bytes! root "sample.bin" bytes) :sample)))]
+                [else (let [bytes (or output
+                        (portable-project (if (eq? op :backup) s.library (list s.doc)) (eq? op :backup)
+                          (fn [name] (local-bytes root name))))]
+                    (unless (documents/write-bytes! file bytes) (error 'save "Failed to write file")) #t)]))) 90))))
+  (defn import-result [s data]
+    (let [root (asset-root) op pending t (Studio-update s {.op ""})]
+      (case op
+        [(open)
+          (let [image (and data (imaging/decode data 2097152))]
+            (if image
+              (let [b (canvas/image-size image) name (string-append (uid) ".png")]
+                (files/write-bytes! root name (imaging/encode image :png))
+                (add-layer t (fresh s.doc "picture" name (/ (layout/width b) (layout/height b)))))
+              (Studio-update t {.notice "Image too large or unsupported. Try a smaller copy."})))]
+        [(import-iran custom-font)
+          (let [id (v data 1) bytes (v data 0)]
+            (canvas/with-font bytes (fn [face] (canvas/measure-text 24 "Spool فارسی" face :normal)))
+            (if (eq? op :import-iran)
+              (begin (files/write-bytes! root "iransans.font" bytes)
+                (clear-art-cache)
+                (update (Studio-update t {.iran-sans #t}) (list :font-select iran-id)))
+              (begin (files/write-bytes! root (string-append id ".font") bytes)
+                (clear-art-cache)
+                (update t (list :workshop-result (vector "font" id 0))))))]
+        [(open-project)
+          ;; Validate all images before committing any referenced file.
+          (for-each (fn [p] (unless (imaging/decode (cdr p) 2097152) (error 'image "Invalid picture"))) (v data 2))
+          (for-each (fn [p] (files/write-bytes! root (car p) (cdr p))) (v data 2))
+          (let [library (equal? (v data 0) "library")]
+            (update t (list :workshop-result (if library (vector "library" (v data 1) 0)
+                  (vector "design" (v (v data 1) 0) 0)))))]
+        [else (Studio-update t {.panel #f .notice (if (eq? op :export) "PNG exported" "Saved")})])))
+  (defevent handle [s event]
+    (on :timer [:picker _]
+      when pending
+      => (let [selection (documents/selection)]
+           (cond
+             (when (and (not selection) resume-attempts (zero? resume-attempts)) => (finish s "Reopen the file picker."))
+             (when (not selection) => (begin
+                 (when resume-attempts (set! resume-attempts (- resume-attempts 1)))
+                 (moi/with-effects s (moi/after :picker .12))))
+             (when (pair? selection) => (load-doc s (car selection)))
+             (else => (finish s (if (eq? selection :cancelled) "" "File access failed."))))))
+    (on :service-reply [:os token status bytes]
+      when (and sampling (equal? token sampling))
+      => (begin
+           (set! sampling #f)
+           (let [result (and (eq? status :done) (files/read-bytes (asset-root) "sample.bin.png"))]
+             (clean-temp)
+             (let [t (import-result s result)] (finish t t.notice)))))
+    (on :worker [:transfer :done :sample]
+      when (eq? pending :open)
+      => (begin
+           (set! sampling (view/service-command! :os "sample" (string->utf8 (files/resolve (asset-root) "sample.bin")) 20000))
+           (if sampling s (begin (clean-temp) (finish s "Image too large or unsupported. Try a smaller copy.")))))
+    (on :worker [:transfer status data]
+      when pending
+      => (if (eq? status :done)
+           (let [t (import-result s data)] (finish t t.notice))
+           (finish s "Could not read or write this file.")))
+    (else => s))
+  (defn document-event [s event]
+    (guard (e [else (finish s "Check the file, image size or font.")]) (handle s event))))

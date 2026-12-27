@@ -1,0 +1,79 @@
+(library (app codec)
+  (export png-to-url url-to-png font-fingerprint)
+  (import)
+  ;; Version 1 projects store PNGs as data URLs and identify custom fonts by
+  ;; SHA-256 of their exact bytes. Keep compatibility with existing libraries.
+  (def alphabet "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")
+  (def header "data:image/png;base64,")
+  (defn png-to-url [data]
+    (let* [n (bytevector-length data) result (make-string (+ 22 (* 4 (div (+ n 2) 3))) #\=)]
+      (defn b [i] (if (< i n) (bytevector-u8-ref data i) 0))
+      (defn put [index word shift] (string-set! result index (string-ref alphabet (bitwise-bit-field word shift (+ shift 6)))))
+      (string-copy! header 0 result 0 22)
+      (do ([i 0 (+ i 3)] [at 22 (+ at 4)]) ((>= i n) result)
+        (let [word (+ (* 65536 (b i)) (* 256 (b (+ i 1))) (b (+ i 2)))]
+          (put at word 18) (put (+ at 1) word 12)
+          (when (< (+ i 1) n) (put (+ at 2) word 6))
+          (when (< (+ i 2) n) (put (+ at 3) word 0))))))
+  (defn url-to-png [str]
+    (let* [end (string-length str) n (- end 22)]
+      (unless (and (<= 12 n 24000000) (zero? (mod n 4)) (equal? header (substring str 0 22)))
+        (error 'image "Invalid PNG data URL"))
+      (let* [pad (if (char=? (string-ref str (- end 1)) #\=)
+            (if (char=? (string-ref str (- end 2)) #\=) 2 1) 0)
+          len (- (* 3 (div n 4)) pad) data (make-bytevector len)]
+        (defn six [i]
+          (let [c (char->integer (string-ref str i))]
+            (cond
+              (when (<= 65 c 90) => (- c 65))
+              (when (<= 97 c 122) => (- c 71))
+              (when (<= 48 c 57) => (+ c 4))
+              (when (= c 43) => 62)
+              (when (= c 47) => 63)
+              (when (and (= c 61) (>= i (- end pad))) => 0)
+              (else => (error 'image "Malformed image data")))))
+        (do ([i 22 (+ 4 i)] [at 0 (+ 3 at)]) ((>= i end))
+          (let [word (+ (* 262144 (six i)) (* 4096 (six (+ i 1))) (* 64 (six (+ i 2))) (six (+ i 3)))]
+            (bytevector-u8-set! data at (div word 65536))
+            (when (< (+ at 1) len) (bytevector-u8-set! data (+ at 1) (bitwise-bit-field word 8 16)))
+            (when (< (+ at 2) len) (bytevector-u8-set! data (+ at 2) (mod word 256)))))
+        (unless (and (< len 17500000)
+            (equal? (map (fn [i] (bytevector-u8-ref data i)) (iota 8)) '(137 80 78 71 13 10 26 10)))
+          (error 'image "Expected PNG"))
+        data)))
+  (def k '#(#x428a2f98 #x71374491 #xb5c0fbcf #xe9b5dba5 #x3956c25b #x59f111f1 #x923f82a4 #xab1c5ed5
+      #xd807aa98 #x12835b01 #x243185be #x550c7dc3 #x72be5d74 #x80deb1fe #x9bdc06a7 #xc19bf174
+      #xe49b69c1 #xefbe4786 #x0fc19dc6 #x240ca1cc #x2de92c6f #x4a7484aa #x5cb0a9dc #x76f988da
+      #x983e5152 #xa831c66d #xb00327c8 #xbf597fc7 #xc6e00bf3 #xd5a79147 #x06ca6351 #x14292967
+      #x27b70a85 #x2e1b2138 #x4d2c6dfc #x53380d13 #x650a7354 #x766a0abb #x81c2c92e #x92722c85
+      #xa2bfe8a1 #xa81a664b #xc24b8b70 #xc76c51a3 #xd192e819 #xd6990624 #xf40e3585 #x106aa070
+      #x19a4c116 #x1e376c08 #x2748774c #x34b0bcb5 #x391c0cb3 #x4ed8aa4a #x5b9cca4f #x682e6ff3
+      #x748f82ee #x78a5636f #x84c87814 #x8cc70208 #x90befffa #xa4506ceb #xbef9a3f7 #xc67178f2))
+  (defn u32 [x] (bitwise-and x #xffffffff))
+  (defn rot [x n] (bitwise-ior (bitwise-arithmetic-shift-right x n) (u32 (bitwise-arithmetic-shift-left x (- 32 n)))))
+  (defn font-fingerprint [data]
+    (let* [n (bytevector-length data) padded (* 64 (div (+ n 72) 64))
+        b (make-bytevector padded 0) w (make-vector 64)
+        acc (vector #x6a09e667 #xbb67ae85 #x3c6ef372 #xa54ff53a #x510e527f #x9b05688c #x1f83d9ab #x5be0cd19)]
+      (defn get [i] (vector-ref w i))
+      (bytevector-copy! data 0 b 0 n)
+      (bytevector-u8-set! b n 128)
+      (bytevector-u64-set! b (- padded 8) (* n 8) (endianness big))
+      (do ([base 0 (+ base 64)]) ((= base padded))
+        (do ([i 0 (+ i 1)]) ((= i 16))
+          (vector-set! w i (bytevector-u32-ref b (+ base (* 4 i)) (endianness big))))
+        (do ([i 16 (+ i 1)]) ((= i 64))
+          (let [x (get (- i 15)) y (get (- i 2))]
+            (vector-set! w i (u32 (+ (get (- i 16)) (get (- i 7))
+                  (bitwise-xor (rot x 7) (rot x 18) (bitwise-arithmetic-shift-right x 3))
+                  (bitwise-xor (rot y 17) (rot y 19) (bitwise-arithmetic-shift-right y 10)))))))
+        (let loop [i 0 a (vector-ref acc 0) p (vector-ref acc 1) c (vector-ref acc 2) d (vector-ref acc 3)
+            e (vector-ref acc 4) f (vector-ref acc 5) g (vector-ref acc 6) h (vector-ref acc 7)]
+          (if (= i 64)
+            (set! acc (vector-map (fn [x y] (u32 (+ x y))) acc (vector a p c d e f g h)))
+            (let [t1 (+ h (bitwise-xor (rot e 6) (rot e 11) (rot e 25))
+                  (bitwise-xor (bitwise-and e f) (bitwise-and (bitwise-not e) g)) (vector-ref k i) (get i))
+                t2 (+ (bitwise-xor (rot a 2) (rot a 13) (rot a 22))
+                  (bitwise-xor (bitwise-and a p) (bitwise-and a c) (bitwise-and p c)))]
+              (loop (+ i 1) (u32 (+ t1 t2)) a p c (u32 (+ d t1)) e f g)))))
+      (string-downcase (apply string-append (map (fn [x] (format "~8,'0x" x)) (vector->list acc)))))))

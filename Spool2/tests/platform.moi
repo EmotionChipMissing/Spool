@@ -1,0 +1,45 @@
+(import
+  (open moi/test)
+  (open app/releases)
+  (open app/model)
+  moi/json)
+(defn entry [tag draft url name sha]
+  (json/parse (format "{\"tag_name\":\"~a\",\"draft\":~a,\"prerelease\":false,\"assets\":[{\"name\":\"~a\",\"browser_download_url\":\"~a\",\"state\":\"uploaded\",\"size\":4096,\"digest\":\"sha256:~a\"}]}" tag draft name url sha)))
+(def release-link "https://github.com/EmotionChipMissing/Spool/releases/download/v2.0.1/SpoolMoi.apk")
+(def hash64 (make-string 64 #\a))
+(test "Reject draft, old or substituted assets and unofficial origins"
+  (let [row (entry "v2.0.1" "false" release-link "SpoolMoi.apk" hash64)]
+    (expect (choose-release (vector row) :android "2.0.1") => #f)
+    (expect (choose-release (vector row) :windows "2.0.0") => #f)
+    (expect (v (choose-release (vector row) :android "2.0.0") 0) => "2.0.1")
+    (expect (choose-release (vector (entry "v2.0.1" "true" release-link "SpoolMoi.apk" hash64)
+          (entry "v2.0.1" "false" release-link "SpoolMoi.apk" "wrong")
+          (entry "v2.0.1" "false" "https://example.org/SpoolMoi.apk" "SpoolMoi.apk" hash64)) :android "2.0.0") => #f)))
+(test "Accept only official HTTPS release redirects"
+  (expect (permitted-redirect? "https://release-assets.githubusercontent.com/obj") => #t)
+  (expect (permitted-redirect? "https://release-assets.githubusercontent.com.example.org/test") => #f)
+  (expect (permitted-redirect? "http://objects.githubusercontent.com/") => #f))
+(test "Stable release ordering uses numeric components and excludes prereleases"
+  (expect (newer? "2.10.2" "2.9.99") => #t)
+  (expect (newer? "2.0.0" "2.0.0") => #f)
+  (expect (newer? "2.01.0" "2.0.0") => #f)
+  (expect (newer? "2.10.0-beta" "2.0.0") => #f))
+(def drawer (update initial (list :open (list-ref starters 50))))
+(test "Reordering three places preserves all other layers and the live batch through undo and redo"
+  (let* [s (fold-left update drawer '((preview) (series) (series-text "1k,10k") (apply-series) (series-page 1) (back)))
+      t (update s '(order 5 2)) u (update t '(undo)) r (update u '(redo))]
+    (expect (job-count t) => 2)
+    (expect (v (v (v (v (proof-config t) 1) 4) 2) 1) => "10k")
+    (expect (v (v t.doc 4) 4) => (v (v s.doc 4) 3))
+    (expect u.series => s.series)
+    (expect r.series => t.series)
+    (expect u.doc => s.doc)
+    (expect r.doc => t.doc)))
+(test "A Windows queue must have been enumerated and cannot replace a pending Bluetooth recovery"
+  (let [s (Studio-update initial {.queues '("USB")})]
+    (expect (update s '(queue "invalid")) => s)
+    (expect (Studio-op (update s '(queue "USB"))) => "queue")
+    (expect (Studio-op (update (Studio-update s {.pending "test"}) '(queue "USB"))) => "")))
+(test "M220 check can be requested while idle and connected only"
+  (expect (update initial '(inspect)) => initial)
+  (expect (Studio-op (update (Studio-update initial {.address "Test"}) '(inspect))) => "inspect"))

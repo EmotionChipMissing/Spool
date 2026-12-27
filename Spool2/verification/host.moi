@@ -1,0 +1,41 @@
+(import
+  moi
+  moi/view
+  moi/files
+  moi/json
+  spool-host:host
+  moi-imaging:imaging)
+;; Read-only integration probe. Never send RAW bytes or start an installer.
+(def root (files/open-root "SpoolNextTests"))
+(defn call [name data]
+  (unless (view/service-command! :os name (string->utf8 data) 55000)
+    (error 'host "Failed to queue service request")))
+(defn verify [sha]
+  (call "verify" (json/stringify (vector (files/resolve root "upgrade.zip") "1.14.1" sha "1.14.0"))))
+(defevent next [s event]
+  (on :start []
+    => (moi/with-effects s (moi/after :run .3)))
+  (on :timer [:run _]
+    => (call "queues" "")
+       :queues)
+  (on :service-reply [:os id status value]
+    => (begin
+         (moi/log-line (format "HOST ~a ~a ~a" s status (if (memq s '(valid reject)) (utf8->string value) "")))
+         (case s
+           [(queues)
+             (unless (eq? status :done) (error 'queues "Queue enumeration failed"))
+             (call "cost" "") :cost]
+           [(cost)
+             (call "sample" (files/resolve root "sample.bin")) :sample]
+           [(sample)
+             (unless (and (eq? status :done) (imaging/decode (files/read-bytes root "sample.bin.png") 2097152))
+               (error 'photo "Sample failed"))
+             (verify (json/ref (json/parse (files/read-text root "upgrade.json")) "Sha256")) :valid]
+           [(valid)
+             (unless (and (eq? status :done) (equal? (utf8->string value) "ready")) (error 'package "Verification failed"))
+             (verify (make-string 64 #\a)) :reject]
+           [(reject) (when (eq? status :done) (error 'package "Accepted wrong signer data"))
+             (moi/log-line "PASS Windows host") :complete]
+           [else s])))
+  (else => s))
+(view/run :start next (fn [s] (host/service :os "" (view/label :title "Testing host"))))

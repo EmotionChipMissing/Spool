@@ -1,0 +1,194 @@
+#define NOMINMAX
+#include <winsock2.h>
+#include <windows.h>
+#include <winspool.h>
+#include <winrt/Windows.Foundation.Collections.h>
+#include <winrt/Windows.Networking.Connectivity.h>
+#include <winrt/Windows.Security.Cryptography.h>
+#include <winrt/Windows.Graphics.Imaging.h>
+#include <winrt/Windows.Storage.h>
+#include <winrt/Windows.Storage.Streams.h>
+#include <atomic>
+#include <mutex>
+#include <thread>
+#include <vector>
+#include <deque>
+#include <condition_variable>
+@@KEYS@@
+using namespace std;
+namespace {
+struct Job { Sint64 id; string name,data; Uint64 until; };
+struct Driver {
+    HMODULE dll=LoadLibraryExW(L"winspool.drv",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
+    ~Driver(){ if(dll) FreeLibrary(dll); }
+#define PROC(f) auto f=(decltype(&::f))GetProcAddress(dll,#f); if(!f) return false
+    bool listRows(string& result) {
+        if(!dll) return false;
+        PROC(EnumPrintersW);
+        DWORD flags=PRINTER_ENUM_LOCAL|PRINTER_ENUM_CONNECTIONS,n=0,count=0;
+        EnumPrintersW(flags,nullptr,4,nullptr,0,&n,&count);
+        if(!n) return true;
+        vector<BYTE> rows(n);
+        if(!EnumPrintersW(flags,nullptr,4,rows.data(),n,&n,&count)) return false;
+        for(DWORD i=0;i<count;i++){
+            auto row=((PRINTER_INFO_4W*)rows.data())[i];
+            string s=winrt::to_string(row.pPrinterName);
+            if(!s.empty() && s.find_first_of("\r\n")==string::npos) result+=s+"\n";
+        }
+        return true;
+    }
+    bool queue(const Job& j,const atomic<Sint64>& cancelled) {
+        if(!dll) return false;
+        PROC(OpenPrinterW); PROC(GetPrinterW); PROC(ClosePrinter);
+        PROC(StartDocPrinterW); PROC(WritePrinter); PROC(EndDocPrinter); PROC(AbortPrinter);
+        PROC(StartPagePrinter); PROC(EndPagePrinter);
+        auto p=j.data.find('\n');
+        if(!p||p==string::npos) return false;
+        auto name=j.data.substr(0,p);
+        string rows;
+        if(!listRows(rows) || ("\n"+rows).find("\n"+name+"\n")==string::npos) return false;
+        wstring device=winrt::to_hstring(name).c_str();
+        HANDLE h;
+        if(!OpenPrinterW(device.data(),&h,nullptr))return false;
+        bool ok=[&] {
+            DWORD n=0; GetPrinterW(h,2,nullptr,0,&n);
+            if(!n) return false;
+            vector<BYTE> b(n);
+            if(!GetPrinterW(h,2,b.data(),n,&n))return false;
+            auto info=(PRINTER_INFO_2W*)b.data();
+            if(info->Status & (PRINTER_STATUS_OFFLINE|PRINTER_STATUS_PAUSED|PRINTER_STATUS_ERROR|PRINTER_STATUS_NOT_AVAILABLE|PRINTER_STATUS_PAPER_OUT|PRINTER_STATUS_PAPER_JAM|PRINTER_STATUS_DOOR_OPEN|PRINTER_STATUS_USER_INTERVENTION)
+                || info->Attributes & PRINTER_ATTRIBUTE_WORK_OFFLINE || !info->pPortName
+                || wcsstr(info->pPortName,L"PORTPROMPT:") || wcsstr(info->pPortName,L"FILE:"))return false;
+            if(j.name=="check")return true;
+            if(cancelled==j.id || SDL_GetTicks()>=j.until || p+1>=j.data.size())return false;
+            wchar_t title[]=L"Spool label",raw[]=L"RAW";
+            DOC_INFO_1W doc={title,nullptr,raw};
+            if(!StartDocPrinterW(h,1,(LPBYTE)&doc))return false;
+            DWORD length=(DWORD)(j.data.size()-p-1),written=0;
+            if(StartPagePrinter(h) && WritePrinter(h,(LPVOID)(j.data.data()+p+1),length,&written)
+                && length==written && cancelled!=j.id && EndPagePrinter(h) && EndDocPrinter(h))return true;
+            AbortPrinter(h);return false;
+        }();
+        ClosePrinter(h);
+        return ok;
+    }
+#undef PROC
+};
+
+bool samplePhoto(const string &path){
+    using namespace winrt::Windows::Storage;
+    using namespace winrt::Windows::Graphics::Imaging;
+    if(path.size()<11 || path.substr(path.size()-10)!="sample.bin")return false;
+    auto full=winrt::to_hstring(path);
+    wstring local=full.c_str();
+    replace(local.begin(),local.end(),L'/',L'\\');
+    auto source=StorageFile::GetFileFromPathAsync(local).get();
+    auto file=source.OpenAsync(FileAccessMode::Read).get();
+    auto decoder=BitmapDecoder::CreateAsync(file).get();
+    auto w=decoder.PixelWidth(),h=decoder.PixelHeight();
+    if(!w||!h||uint64_t(w)*h>80000000)return false;
+    double k=min(1.,1440./max(w,h));
+    BitmapTransform transform;
+    transform.ScaledWidth(max(1u,unsigned(w*k)));
+    transform.ScaledHeight(max(1u,unsigned(h*k)));
+    auto bitmap=decoder.GetSoftwareBitmapAsync(BitmapPixelFormat::Bgra8,BitmapAlphaMode::Premultiplied,
+        transform,ExifOrientationMode::RespectExifOrientation,ColorManagementMode::ColorManageToSRgb).get();
+    auto next=source.GetParentAsync().get().CreateFileAsync(L"sample.bin.png",CreationCollisionOption::ReplaceExisting).get();
+    auto stream=next.OpenAsync(FileAccessMode::ReadWrite).get();
+    auto encoder=BitmapEncoder::CreateAsync(BitmapEncoder::PngEncoderId(),stream).get();
+    encoder.SetSoftwareBitmap(bitmap);
+    encoder.FlushAsync().get();
+    stream.Close();
+    return true;
+}
+bool handoff(const Job& j,string& result) {
+    using namespace winrt::Windows::Security::Cryptography;
+    using C=CryptographicBuffer;
+    if(j.data.size()>2048)return false;
+    string ps=R"PS(@@SCRIPT@@)PS";
+    auto sub=[&](string key,string value){ps.replace(ps.find(key),key.size(),value);};
+    string id=to_string(GetCurrentProcessId()),eventName="Local\\SpoolInstall"+id+"_"+to_string(j.id);
+    sub("@@PARENT@@",id);sub("@@EVENT@@",eventName);sub("@@ACTION@@",j.name);
+    sub("@@DATA@@",winrt::to_string(C::EncodeToBase64String(C::ConvertStringToBinary(winrt::to_hstring(j.data),BinaryStringEncoding::Utf8))));
+    wchar_t sys[MAX_PATH];
+    if(!GetSystemDirectoryW(sys,MAX_PATH))return false;
+    wstring exe=wstring(sys)+L"\\WindowsPowerShell\\v1.0\\powershell.exe";
+    wstring cmd=L"\""+exe+L"\" -NoProfile -NonInteractive -EncodedCommand "+C::EncodeToBase64String(C::ConvertStringToBinary(winrt::to_hstring(ps),BinaryStringEncoding::Utf16LE)).c_str();
+    if(cmd.size()>32765)return false;
+    STARTUPINFOW si{};si.cb=sizeof(si); PROCESS_INFORMATION pi{};
+    HANDLE ready=CreateEventW(nullptr,TRUE,FALSE,winrt::to_hstring(eventName).c_str());
+    if(!ready)return false;
+    bool ok=false;
+    DWORD failure=0;
+    if(CreateProcessW(exe.c_str(),cmd.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,sys,&si,&pi)){
+        HANDLE handles[]={pi.hProcess,ready};
+        auto wait=WaitForMultipleObjects(2,handles,FALSE,45000);
+        DWORD exitCode=1; GetExitCodeProcess(pi.hProcess,&exitCode);
+        ok=j.name=="verify" ? wait==WAIT_OBJECT_0 && !exitCode : wait==WAIT_OBJECT_0+1;
+        failure=exitCode;
+        CloseHandle(pi.hProcess);CloseHandle(pi.hThread);
+    } else failure=GetLastError();
+    CloseHandle(ready);
+    result=ok?(j.name=="verify"?"ready":"restart"):to_string(failure);
+    return ok;
+}
+
+struct Host {
+    mutex lock;
+    condition_variable changed;
+    deque<Job> jobs;
+    atomic<Sint64> cancelled{0};
+    bool quitting=false;
+    thread worker;
+    Host():worker([this]{run();}){}
+    void run(){
+        winrt::init_apartment();
+        Driver printer;
+        while(true){
+            Job j;
+            { unique_lock<mutex> g(lock); changed.wait(g,[&]{return quitting||!jobs.empty();});
+              if(quitting)break;
+              j=move(jobs.front()); jobs.pop_front(); }
+            string text;
+            bool ok=false;
+            try {
+                if(j.id==cancelled || SDL_GetTicks()>=j.until)continue;
+                if(j.name=="tcp9100"){
+                    WSADATA wsa{};
+                    if(!WSAStartup(MAKEWORD(2,2),&wsa)){
+                        ok=streamJob(j.data.data(),(int)j.data.size(),j.until,
+                            [](void *p,Sint64 id){return static_cast<Host*>(p)->cancelled.load()==id;},this,j.id);
+                        WSACleanup();
+                    }
+                }
+                if(j.name=="sample")ok=samplePhoto(j.data);
+                if(j.name=="queues")ok=printer.listRows(text);
+                if(j.name=="raw"||j.name=="check")ok=printer.queue(j,cancelled);
+                if(j.name=="cost"){
+                    using namespace winrt::Windows::Networking::Connectivity;
+                    auto profile=NetworkInformation::GetInternetConnectionProfile();
+                    auto cost=profile?profile.GetConnectionCost():ConnectionCost(nullptr);
+                    text=cost&&cost.NetworkCostType()==NetworkCostType::Unrestricted && !cost.Roaming() && !cost.OverDataLimit()?"free":"metered";
+                    ok=true;
+                }
+                if(j.name=="verify"||j.name=="install")ok=handoff(j,text);
+            } catch(...){ok=false;}
+            moi_service_reply(j.id,ok,text.data(),(int)text.size());
+        }
+        winrt::uninit_apartment();
+    }
+};
+void* attach(Sint64 id){channel_id=id;return new Host;}
+void invoke(void *p,Sint64 id,const char *name,const void *bytes,int n,int timeout){
+    auto h=(Host*)p;lock_guard<mutex> g(h->lock);
+    h->jobs.push_back({id,name,n?string((const char*)bytes,n):string(),SDL_GetTicks()+timeout});h->changed.notify_one();
+}
+void cancelHost(void *p,Sint64 id){((Host*)p)->cancelled=id;}
+void detach(void *p){
+    channel_id=0;auto h=(Host*)p;
+    {lock_guard<mutex> g(h->lock);h->quitting=true;h->changed.notify_one();}
+    h->worker.join();delete h;
+}
+}
+extern "C" const MoiPluginV2 moi_spool_host_plugin = {initKeys,nullptr,shortcut};
+extern "C" const MoiDesktopService moi_service_spool_host={attach,nullptr,invoke,cancelHost,nullptr,detach};

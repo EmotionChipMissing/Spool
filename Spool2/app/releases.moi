@@ -1,0 +1,45 @@
+(library (app releases)
+  (export choose-release newer? permitted-redirect? feed-url)
+  (import moi/json)
+  (def feed-url "https://api.github.com/repos/EmotionChipMissing/Spool/releases?per_page=30")
+  (defn prefix? [s start]
+    (and (string? s) (>= (string-length s) (string-length start))
+      (equal? start (substring s 0 (string-length start)))))
+  (defn permitted-redirect? [url]
+    (exists (fn [x] (prefix? url x))
+      '("https://release-assets.githubusercontent.com/" "https://objects.githubusercontent.com/" "https://github-releases.githubusercontent.com/")))
+  (defn parts [str]
+    (and (string? str) (<= 5 (string-length str) 23)
+      (let loop [rest (string->list str) digits 0 n 0 acc '()]
+        (cond
+          (when (null? rest) => (and (= 2 (length acc)) (positive? digits) (reverse (cons n acc))))
+          (when (char=? (car rest) #\.) => (and (positive? digits) (loop (cdr rest) 0 0 (cons n acc))))
+          (when (and (char<=? #\0 (car rest) #\9) (or (= digits 0) (> n 0)) (< digits 7))
+            => (loop (cdr rest) (+ 1 digits) (+ (* 10 n) (- (char->integer (car rest)) 48)) acc))
+          (else => #f)))))
+  (defn newer? [candidate installed]
+    (let loop [a (parts candidate) b (parts installed)]
+      (and (pair? a) (pair? b)
+        (or (> (car a) (car b)) (and (= (car a) (car b)) (loop (cdr a) (cdr b)))))))
+  (defn asset [r tag file limit]
+    (let* [url (string-append "https://github.com/EmotionChipMissing/Spool/releases/download/" tag "/" file)
+        rows (filter (fn [row] (equal? file (json/ref row "name"))) (vector->list (json/ref r "assets")))]
+      (and (= 1 (length rows))
+        (let* [a (car rows) size (json/ref a "size") digest (json/ref a "digest")]
+          (and (equal? (json/ref a "state") "uploaded") (equal? url (json/ref a "browser_download_url"))
+            (integer? size) (exact? size) (<= 1 size limit)
+            (prefix? digest "sha256:") (= (string-length digest) 71)
+            (for-all (fn [c] (or (char<=? #\0 c #\9) (char<=? #\a c #\f))) (string->list (substring digest 7 71)))
+            (vector url size (substring digest 7 71)))))))
+  (defn choose-release [rows platform installed]
+    (let [windows (eq? platform :windows)]
+      (fold-left (fn [best r]
+          (let* [tag (json/ref r "tag_name") n (string-length tag)
+              end (if (and windows (> n 8) (equal? (substring tag (- n 8) n) "-windows")) (- n 8) n)
+              ver (and (prefix? tag "v") (substring tag 1 end))]
+            (if (and (eq? #f (json/ref r "draft" #t)) (eq? #f (json/ref r "prerelease" #t))
+                (newer? ver (if best (vector-ref best 0) installed)))
+              (let [file (asset r tag (if windows "Spool-Windows-x64-signed.zip" "SpoolMoi.apk") 67108864)
+                  meta (and windows (asset r tag "Spool-Windows-x64-v2.update.json" 8192))]
+                (if (and file (or (not windows) meta)) (vector ver file meta) best))
+              best))) #f (vector->list rows)))))

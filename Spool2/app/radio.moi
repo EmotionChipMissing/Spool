@@ -1,0 +1,339 @@
+(library (app radio)
+  (export radio-page radio-event radio-request job-packet)
+  (import
+    moi
+    moi/view
+    moi/android
+    moi/files
+    moi/json
+    moi-bluetooth:bluetooth
+    moi-bluetooth/discovery
+    moi-bluetooth/ble
+    (open app/printers)
+    (open app/model)
+    (open app/series)
+    (open app/geometry)
+    (open app/wire)
+    (open app/render))
+  (def spp "00001101-0000-1000-8000-00805f9b34fb")
+  (def api #f)
+  (def waiting #f)
+  (def step #f)
+  (def command #f)
+  (def address "")
+  (def model "")
+  (def device "")
+  (def mode-result #f)
+  (def reply #vu8())
+  (def packets '())
+  (def cursor 0)
+  (def cancelled #f)
+  (def submitted 0)
+  (def gatt #f)
+  (def paused #f)
+  (def stalls 0)
+  (defn radio-page [page] (bluetooth/service :radio (ble/service :kitty (discovery/service :find page))))
+  (defn close-link []
+    (if (kitty? model)
+      (begin (set! gatt #f) (set! paused #f) (ble/disconnect! :kitty))
+      (unless (brother? model) (bluetooth/disconnect! :radio))))
+  (defn signal [s kind message] (update s (list :native-service :hardware kind message)))
+  (defn fail [s msg]
+    (when waiting (view/cancel-service-command! waiting))
+    (set! waiting #f)
+    (set! step #f)
+    (set! packets '())
+    (when (or (not (equal? "" s.address)) (member s.op '("print" "connect" "begin" "restore")))
+      (close-link))
+    (moi/with-effects
+      (signal (Studio-update s {.address "" .queue "" .reply "" .scanning #f}) "fault" msg)
+      (moi/cancel :pump) (moi/after :clear 7)))
+  (defn call [s tag id]
+    (if id (begin (set! waiting id) (set! step tag) s)
+      (fail s (if (brother? s.profile) "Check Wi-Fi and the printer IP." "Bluetooth is busy. Reconnect and try again."))))
+  (defn delay-step [s name seconds]
+    (set! step name)
+    (moi/with-effects s (moi/after :pump seconds)))
+  (defn permission [s name resume]
+    (set! step resume)
+    (moi/with-effects s (fn [send!]
+        (android/request-permission (string-append "android.permission." name)
+          (fn [value] (send! (list :radio-grant resume value)))))))
+  (defn job-packet [q index adjust]
+    (let* [cfg (v q 0) model (v cfg 9) total (v q 1) series (= (vector-length q) 3)
+        page (if series (change cfg 1 (row-design (v cfg 1) (v q 2) index)) cfg)]
+      (when (or (not (<= 1 total (if series 100 20))) (not (<= 0 index (- total 1)))
+          (size-error model (v cfg 10)) (and (> (v cfg 7) 0) (or series (> total 1))))
+        (error 'print "Invalid print request"))
+      (let [raster (v (print-raster page adjust) 1)]
+        (if (kitty? model) (cat-packet (v cfg 11) raster) (frame-job model raster)))))
+  (defn query [s next]
+    (set! reply #vu8())
+    (set! mode-result next)
+    (call s :query (bluetooth/write! :radio media-query 3000)))
+  (defn queue-data-for [name packet]
+    (let* [prefix (string->utf8 (string-append name "\n")) n (bytevector-length prefix)
+        m (bytevector-length packet) data (make-bytevector (+ n m))]
+      (bytevector-copy! prefix 0 data 0 n)
+      (bytevector-copy! packet 0 data n m)
+      data))
+  (defn queue-names [bytes]
+    (let [port (open-input-string (utf8->string bytes))]
+      (let loop [result '()]
+        (let [row (get-line port)] (if (eof-object? row) (reverse result)
+            (loop (if (equal? "" row) result (cons row result))))))))
+  (defn tcp [s tag bytes]
+    (call s tag (view/service-command! :os "tcp9100" (tcp-payload address bytes) 10500)))
+  (defn send-next [s]
+    (cond
+      (when (brother? s.profile) =>
+        (set! cursor (bytevector-length (car packets)))
+        (tcp s :tcp-write (car packets)))
+      (when (kitty? s.profile) =>
+        (if paused
+          (begin (set! stalls (+ 1 stalls))
+            (if (> stalls 150) (fail s "Transfer uncertain. Check the paper before retrying.")
+              (delay-step s :next .1)))
+          (let [part (cat-chunk (car packets) cursor)]
+            (set! stalls 0)
+            (set! cursor (+ cursor (bytevector-length part)))
+            (call s :cat-write (ble/write! :kitty gatt cat-write part 5000)))))
+      (when (not (equal? s.queue "")) =>
+        (set! cursor (bytevector-length (car packets)))
+        (call s :queued (view/service-command! :os "raw" (queue-data-for s.queue (car packets)) 30000)))
+      (else =>
+        (let [part (chunks (car packets) cursor)]
+          (set! cursor (+ cursor (bytevector-length part)))
+          (call s :write (bluetooth/write! :radio part 5000))))))
+  (defn confirmed-row [s]
+    (let [n (+ s.progress 1)]
+      (set! packets (cdr packets))
+      (set! cursor 0)
+      (if (or cancelled (null? packets))
+        (let* [q (v command 2)
+            entry (vector (time-second (current-time)) q n)
+            log (if (= n (v q 1))
+              (cons entry (list-head s.history (min 23 (length s.history)))) s.history)]
+          (set! step #f)
+          (set! packets '())
+          (Studio-update s {.sent n .progress n .op "" .fed 0 .history log
+              .notice (if (equal? s.queue "") (if (equal? s.profile "M220") "Printer replied. Check the paper." "Transferred. Check the printer.") "Queued. Check the printer.")}))
+        (delay-step (Studio-update s {.progress n .fed 0}) :between 1.2))))
+  (defn mark [addr]
+    (files/write-snapshot! (asset-root) "gap.json" (json/stringify (vector addr)) json/parse))
+  (defn media-reply [s mode]
+    (let [t (Studio-update s {.reply (if (eq? mode :gap) "Gap" "Continuous")})]
+      (case mode-result
+        [(inspect) (Studio-update t {.op "" .notice "Printer replied. Check the paper."})]
+        [(connected) (connected t)]
+        [(before) (cond
+            (when cancelled => (fail s "Cancelled"))
+            (when (not (eq? mode :gap)) => (fail t "Use Gap mode on the M220."))
+            (else => (send-next t)))]
+        [(after) (confirmed-row t)]
+        [(start-reload)
+          (if (not (eq? mode :gap)) (fail s "Use Gap mode on the M220.")
+            (begin (mark s.address)
+              (call (Studio-update t {.pending s.address}) :changed
+                (bluetooth/write! :radio (media-command :continuous) 3000))))]
+        [(verify-reload) (if (eq? mode :continuous)
+            (signal t "done" "begin") (fail t "Reconnect the same printer to restore Gap."))]
+        [(verify-gap) (if (eq? mode :gap)
+            (begin (mark "") (signal (Studio-update t {.pending ""}) "done" "restore"))
+            (fail t "Reconnect the same printer to restore Gap."))]
+        [else (fail s "Unknown printer reply")])))
+  (defn connected [s]
+    (set! step #f)
+    (let [next (signal s "state" (json/stringify (vector address s.pending address device device model)))]
+      (signal next "done" "connect")))
+  (defn pump [s]
+    (case step
+      [(preflight)
+        (let* [q (v command 2) n (length packets)]
+          (if cancelled (begin (set! packets '()) (Studio-update s {.op "" .notice "Cancelled"}))
+            (if (< n (v q 1))
+              (begin
+                (set! packets (cons (if (and (pair? packets) (= (vector-length q) 2)) (car packets)
+                      (job-packet q n (correction s))) packets))
+                (delay-step s :preflight .001))
+              (begin (set! packets (reverse packets))
+                (if (and (equal? s.queue "") (equal? s.profile "M220")) (query s :before) (send-next s))))))]
+      [(next) (send-next s)]
+      [(between) (if cancelled (begin (set! packets '()) (Studio-update s {.op "" .sent s.progress})) (send-next s))]
+      [(settle) (if (equal? s.profile "M220") (query s :after) (confirmed-row s))]
+      [(check-mode) (query s (if (equal? s.op "begin") :verify-reload :verify-gap))]
+      [else s]))
+  (defn merge-devices [s raw]
+    (fold-left (fn [t row]
+        (let* [name (v row 1) addr (v row 0) id (profile-for name)]
+          (if (or (kitty? id) (not (= 17 (string-length addr)))) t
+            (signal t "device" (json/stringify (vector name addr (v row 2) (or id "")))))))
+      s (vector->list (bluetooth/devices raw))))
+  (defn kitty-devices [s raw]
+    (let [t (fold-left (fn [acc row]
+            (let [name (v row 1) addr (v row 0)]
+              (if (and (string? name) (cat-family name) (= 17 (string-length addr)))
+                (signal acc "device" (json/stringify (vector name addr (v row 2) "Kitty"))) acc)))
+          s (vector->list (ble/results raw)))]
+      (Studio-update t {.scanning #f .notice (if (pair? t.devices) "" "No compatible Kitty printers found.")})))
+  (defn discover [s]
+    (if (kitty? s.profile) (call s :cat-search (ble/scan! :kitty 6500))
+      (call s :search (discovery/scan! :find))))
+  (defn scan [s]
+    (if api (permission s (if (>= api 31) "BLUETOOTH_SCAN" "ACCESS_FINE_LOCATION") :search)
+      (discover s)))
+  (defn run-command [s]
+    (case (string->symbol (v command 1))
+      [(scan) (if (kitty? s.profile) (scan s) (call s :paired (bluetooth/paired! :radio)))]
+      [(connect)
+        (let* [choice (v command 2) peer (find (fn [row] (equal? (v row 1) (v choice 0))) s.devices)]
+          (set! address (v choice 0))
+          (set! model (v choice 1))
+          (set! device (if peer (v peer 0) s.last-name))
+          (cond
+            (when (and (brother? s.profile) (brother? model) (lan-ip address)) =>
+              (set! device model)
+              (tcp s :tcp-connect #vu8()))
+            (when (and (kitty? s.profile) (kitty? model) (cat-family device)) =>
+              (set! gatt #f) (set! paused #f) (set! stalls 0)
+              (call s :cat-connect (ble/connect! :kitty address 14000)))
+            (when (or (not (member model profiles)) (wireless? s.profile) (wireless? model)
+                (and peer (not (v peer 2)))
+                (and (profile-for device) (not (equal? model (profile-for device))))) =>
+              (fail s "Pair this printer in system settings and check its model."))
+            (else => (call s :connect (bluetooth/connect! :radio address spp 12000)))))]
+      [else (fail s "Unknown printer request")]))
+  (defn radio-request [s request]
+    (guard (e [else (fail s "Printer unavailable. Reconnect and try again.")])
+      (case (string->symbol (v request 1))
+        [(stop)
+          (when waiting (view/cancel-service-command! waiting))
+          (set! waiting #f) (set! step #f) (Studio-update s {.scanning #f})]
+        [(cancel) (set! cancelled #t) s]
+        [(forget) (Studio-update s {.previous "" .last-name "" .lan "" .op ""})]
+        [(queues) (call s :queues (view/service-command! :os "queues" #vu8() 10000))]
+        [(queue)
+          (set! command request)
+          (call s :queue (view/service-command! :os "check" (queue-data-for (v request 2) #vu8()) 12000))]
+        [(inspect)
+          (cond
+            (when (brother? s.profile) => (tcp s :tcp-check #vu8()))
+            (when (not (equal? s.queue "")) => (call s :inspect (view/service-command! :os "check" (queue-data-for s.queue #vu8()) 12000)))
+            (when (equal? s.profile "M220") => (query s :inspect))
+            (else => (Studio-update s {.op "" .notice "Check the selected printer."})))]
+        [(disconnect)
+          (when (equal? s.queue "") (close-link))
+          (set! waiting #f) (set! step #f) (Studio-update s {.address "" .queue "" .reply "" .op ""})]
+        [(scan connect)
+          (when waiting (view/cancel-service-command! waiting))
+          (set! waiting #f)
+          (set! command request)
+          (if (and (not (brother? s.profile)) api (>= api 31)) (permission s "BLUETOOTH_CONNECT" :grant) (run-command s))]
+        [(begin) (query s :start-reload)]
+        [(restore)
+          (if (and (not (equal? "" s.pending)) (equal? s.pending s.address))
+            (call s :changed (bluetooth/write! :radio (media-command :gap) 3000))
+            (fail s "Reconnect the same printer to restore Gap."))]
+        [(print)
+          (if (or waiting (and (kitty? model) (or (not gatt) (not (equal? (cat-family device) (v (v (v request 2) 0) 11)))))
+              (not (equal? address s.address)) (not (equal? model s.profile))
+              (not (equal? s.pending "")) (equal? s.address ""))
+            (fail s "Check the selected printer.")
+            (begin (set! packets '()) (set! cursor 0) (set! cancelled #f) (set! submitted 0)
+              (set! command request)
+              (delay-step s :preflight .001)))]
+        [else (Studio-update s {.op ""})])))
+  (defn answer [s id status bytes]
+    (if (not (equal? waiting id)) s
+      (begin
+        (set! waiting #f)
+        (if (not (eq? status :done))
+          (if (eq? step :search) (Studio-update s {.scanning #f .notice "Showing paired devices only."})
+            (fail s (if (and (equal? s.op "print") (or (> cursor 0) (> submitted 0)))
+                "Transfer uncertain. Check the paper before retrying." (cond
+                  (when (brother? s.profile) => "Check Wi-Fi and the printer IP.")
+                  (when (kitty? s.profile) => "Check Bluetooth and reconnect the Kitty printer.")
+                  (when (memq step '(inspect queues queue queued)) => "Check the Windows print queue.")
+                  (else => "Check Bluetooth permissions and pairing.")))))
+          (case step
+            [(tcp-connect) (connected s)]
+            [(tcp-check) (Studio-update s {.op "" .notice "Port reachable. Confirm the printer model."})]
+            [(tcp-write)
+              (set! submitted (+ 1 submitted))
+              (delay-step s :settle (+ 1.5 (/ (v s.stock 0) 20.0)))]
+            [(cat-search) (set! step #f) (kitty-devices s bytes)]
+            [(cat-connect)
+              (set! gatt (cat-inventory (ble/results bytes)))
+              (if gatt (call s :cat-notify (ble/subscribe! :kitty gatt cat-notify #t 6000))
+                (fail s "Missing Kitty print or status channel."))]
+            [(cat-notify) (connected s)]
+            [(cat-write)
+              (cond
+                (when (= cursor (bytevector-length (car packets))) =>
+                  (set! submitted (+ 1 submitted))
+                  (delay-step s :settle 1.5))
+                (when (or paused (zero? (mod cursor 160))) => (delay-step s :next .016))
+                (else => (send-next s)))]
+            [(queues) (let [names (queue-names bytes)]
+                (Studio-update s {.op "" .queues names .panel (and (pair? names) :queues)
+                    .notice (if (pair? names) "" "No Windows printers found.")}))]
+            [(queue)
+              (set! address (string-append "queue:" (v command 2)))
+              (set! model s.profile)
+              (Studio-update s {.queue (v command 2) .printer-name (v command 2) .address address .op ""
+                  .reply "" .fed 0 .notice "Queue available. Check the selected model."})]
+            [(inspect) (Studio-update s {.op "" .notice "Queue available. Check the selected model."})]
+            [(queued) (confirmed-row s)]
+            [(paired) (scan (merge-devices s bytes))]
+            [(search) (set! step #f) (signal (merge-devices s bytes) "scanned" "")]
+            [(connect) (if (equal? model "M220") (query s :connected) (connected s))]
+            [(changed) (delay-step s :check-mode .25)]
+            [(query) (call s :reply (bluetooth/read! :radio 512 2400))]
+            [(reply)
+              (let* [n (bytevector-length reply) count (bytevector-length bytes)
+                  all (make-bytevector (+ n count))]
+                (bytevector-copy! reply 0 all 0 n)
+                (bytevector-copy! bytes 0 all n count)
+                (set! reply all)
+                (let [mode (parse-mode all)]
+                  (cond
+                    (when mode => (set! step #f) (media-reply s mode))
+                    (when (or (zero? count) (>= (+ n count) 1024)) => (fail s "No paper mode reply. Reconnect and verify the display."))
+                    (else => (call s :reply (bluetooth/read! :radio 512 1600))))))]
+            [(write)
+              (if (= cursor (bytevector-length (car packets)))
+                (begin (set! submitted (+ 1 submitted)) (delay-step s :settle 1.25))
+                (delay-step s :next .016))]
+            [else s])))))
+  (defevent radio-inner [s event]
+    (on :native-service [:radio "ready" sdk]
+      => (set! api (string->number sdk))
+         s)
+    (on :native-service [:kitty "value" raw]
+      when gatt
+      => (let [note (ble/notification raw)]
+           (when (and (string-ci=? gatt (v note 0)) (string-ci=? cat-notify (v note 1)))
+             (case (cat-flow (v note 2))
+               [(pause) (set! paused #t)]
+               [(resume) (set! paused #f)]))
+           s))
+    (on :native-service [:kitty "disconnected" status]
+      when (and (kitty? s.profile) (or (not (equal? "" s.address)) (memq step '(cat-connect cat-notify))))
+      => (fail s "Printer disconnected. Check the paper before retrying."))
+    (on :service-reply [key id status bytes]
+      => (answer s id status bytes))
+    (on :timer [:pump _]
+      => (pump s))
+    (on :radio-grant [phase value]
+      when (eq? phase step)
+      => (cond
+           (when (and (eq? value :granted) (eq? phase :grant)) => (run-command s))
+           (when (eq? value :granted) => (discover s))
+           (else => (Studio-update s {.scanning #f .op "" .notice "Check Bluetooth permissions."}))))
+    (on :pause []
+      when (and (equal? s.queue "") (not (equal? s.address "")) (not (brother? s.profile)))
+      => (fail s "Printer disconnected. Check the paper before retrying."))
+    (else => s))
+  (defn radio-event [s event]
+    (guard (e [else (fail s "Check the printer and label artwork.")])
+      (radio-inner s event))))

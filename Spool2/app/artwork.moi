@@ -1,0 +1,4 @@
+(library (app artwork)
+  (export ornaments)
+  (import)
+  (def ornaments '("Night moth" "Raven" "Bat" "Rose" "Skeleton key" "Crescent" "Skull" "Candle" "Thorns" "Compass star" "All-seeing eye" "Fleur-de-lis" "Screw" "Beans" "Leaf" "Heart" "Wi-Fi" "Smile")))

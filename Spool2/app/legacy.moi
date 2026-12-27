@@ -1,0 +1,25 @@
+(library (app legacy)
+  (export legacy-tools)
+  (import
+    moi/json
+    (open app/model)
+    (open app/geometry))
+  (defn old-correction [data key]
+    (let [parts (split-by key #\/)]
+      (and (= 7 (length parts)) (equal? (car parts) "cal") (equal? (list-ref parts 6) "dark")
+        (let* [base (substring key 0 (- (string-length key) 4))
+            stock (vector (string->number (list-ref parts 2)) (string->number (list-ref parts 3))
+              (equal? (list-ref parts 4) "true") (string->number (list-ref parts 5)))]
+          (vector (calibration-key (cadr parts) stock) (json/ref data (string-append base "x") 0)
+            (json/ref data (string-append base "y") 0) (json/ref data key))))))
+  (defn legacy-tools [data s]
+    (let* [log (json/parse (json/ref data "history" "[]"))
+        history (vector-map (fn [row]
+            (let [q (v row 1)] (vector (div (v row 0) 1000) q (v q 1)))) log)
+        calibration (filter values (map (fn [p] (old-correction data (car p))) (json/members data)))
+        entry (assoc-value calibration (calibration-key s.profile s.stock))
+        pinned (json/ref data "widgetPin" -1)]
+      (vector history (list->vector calibration) (json/ref data "snap" #t) (json/ref data "rulers" #f)
+        (json/ref data "grid" #f) (json/ref data "last" "") (json/ref data "label" "")
+        (if entry (v entry 3) s.cutoff) (if (< pinned 0) -1 (div pinned 1000)))))
+  (defn assoc-value [rows key] (find (fn [r] (equal? (v r 0) key)) rows)))

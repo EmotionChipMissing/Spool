@@ -1,0 +1,140 @@
+(import
+  moi
+  moi/files
+  moi/system
+  (open app/updates)
+  spool-host:host
+  (open app/shortcuts)
+  moi/view
+  moi/canvas
+  moi/clipboard
+  moi/json
+  (open app/radio)
+  (open app/documents)
+  (open app/workshop)
+  (open app/render)
+  (open app/geometry)
+  (open app/upgrade)
+  (open app/model)
+  (open app/screen))
+(def store #f)
+(defn extra [s]
+  (vector (list->vector s.history) (list->vector s.calibration) s.snapping s.rulers s.grid s.previous s.last-name s.cutoff s.pin))
+(defn restore-extra [s]
+  (let-values [[prefs origin] (files/read-snapshot store "tools.json" json/parse)
+      [gap source] (files/read-snapshot store "gap.json" json/parse)]
+    (let [t (Studio-update s {.iran-sans (has-local? store "iransans.font") .pending (if gap (v gap 0) "")})]
+      (if prefs
+        (Studio-update t {.history (vector->list (v prefs 0)) .calibration (vector->list (v prefs 1))
+            .snapping (v prefs 2) .rulers (v prefs 3) .grid (v prefs 4) .previous (v prefs 5) .lan (if (equal? (v prefs 6) "PT-P750W") (v prefs 5) "")
+            .last-name (v prefs 6) .cutoff (v prefs 7) .pin (if (> (vector-length prefs) 8) (v prefs 8) -1)}) t))))
+(defn restore []
+  (guard (e [else (set! store #f) (Studio-update initial {.notice "Storage unavailable. Library left untouched."})])
+    (set! store (files/open-root "SpoolNext"))
+    (let-values [[state origin] (restored! store (library-file) "designs.json" decode)]
+      (import-android! store (or state initial))
+      (let [s (restore-extra (or state initial))]
+        (guard (e [else s])
+          (let-values [[draft source] (restored! store (draft-file) "draft.json" json/parse)]
+            (if (and (vector? draft) (>= (vector-length draft) 3)) (update s (list :resume-draft draft)) s)))))))
+(defn persist-library [s t]
+  (if (or (not (= s.color t.color)) (not (eq? s.black t.black)) (not (eq? s.fa t.fa)) (not (eq? s.library t.library)) (not (eq? s.night t.night)) (not (equal? s.stock t.stock)) (not (equal? s.profile t.profile)))
+    (guard (e [else (Studio-update s {.op "" .notice "Could not save. Check free space."})])
+      (files/write-snapshot! store (library-file) (encode t) decode) t)
+    t))
+(defn persist [s next]
+  (let [t (persist-library s next)]
+    (guard (e [else (Studio-update t {.notice "Could not save. Check free space."})])
+      (when (and store (not (equal? (extra s) (extra t))))
+        (files/write-snapshot! store "tools.json" (json/stringify (extra t)) json/parse))
+      ;; Only store settled layer positions. Preserve text being entered as a draft as well.
+      (let [typing (and (memq t.panel '(write fonts font-groups)) (not (equal? t.input "")))
+          was-typing (and (memq s.panel '(write fonts font-groups)) (not (equal? s.input "")))]
+        (when (and store (or (not (eq? t.dirty s.dirty)) (not (eq? typing was-typing))
+              (and typing (or (not (equal? s.input t.input)) (not (eq? s.working t.working))))
+              (and t.dirty (or (not (eq? s.doc t.doc)) (not (eq? s.series t.series))))))
+          (files/write-snapshot! store (draft-file)
+            (json/stringify (if (or t.dirty typing)
+                (vector t.doc t.pick t.series (and typing t.working) (if typing t.input "") (and typing t.target) t.dirty)
+                '#())) json/parse)))
+      t)))
+(defevent reduce-app [s event]
+  (on :native-service [:os "modifier" action]
+    => (Studio-update s {.ignore-snap (equal? action "alt")}))
+  (on :native-service [:os "key" "palette"]
+    => (let [t (shortcut s "palette")]
+         (if (eq? t.panel :commands) (moi/with-effects t (moi/after :focus-command .33)) t)))
+  (on :timer [:focus-command _]
+    when (and (eq? s.panel :commands) (= (vector-length s.tool-values) 1) (equal? "" (v s.tool-values 0)))
+    => (Studio-update s {.tool-values '#("" #t)}))
+  (on :native-service [:os "key" action]
+    => (shortcut s action))
+  (on :native-service [:os "widget" _]
+    => (widget-open s))
+  (on :pair-settings []
+    => (begin (view/service-command! :os "pair" #vu8() 5000) s))
+  (on :night []
+    => (begin (capture-theme!) (update s '(night))))
+  (on :peek [d]
+    => (update s (list :open d)))
+  (on :stage [kind x y dx dy k]
+    => (if s.ink-mode (pen-event s kind x y dx dy) (gesture-result s kind x y dx dy k)))
+  (on :start []
+    => (begin
+        ;; Reserve the single shared roll texture for this app session.
+        ;; Automatic caching is the fallback on a renderer without a reservation.
+        (canvas/retain-image! "roll.png")
+         (moi/with-effects (update-start (document-resume (restore))) (moi/after :picker .1) (moi/after :enter .04) (moi/after :check-updates 1.4))))
+  (on :timer [:enter _]
+    => (let [t (Studio-update s {.loaded #t})] (if (and t.unread (equal? t.notice "")) (update t '(clear)) t)))
+  (on :timer [:clear _]
+    => (update s '(clear)))
+  (on :paste-series []
+    when (eq? s.panel :series)
+    => (let* [text (guard (e [else #f]) (clipboard/read-text))
+           t (update s (list :series-text text))]
+         (if (equal? t.notice "") t (moi/with-effects t (moi/after :clear 5)))))
+  (else => (let [t (update s event)]
+      (moi/effects t
+        [(and (not (equal? t.notice "")) (not (equal? t.notice s.notice))) (moi/after :clear 5)]
+        [(or (not (eq? s.fa t.fa)) (not (eq? s.library t.library)) (and (not s.confirmed) t.confirmed)) (moi/haptic-effect)]))))
+(defn route [s event]
+  (cond
+    (when (sample-event? event) => (document-event s event))
+    (when (update-event? event) => (update-event s event))
+    (when (and (eq? (car event) :updates) (eq? (system/platform) :linux))
+      => (begin (system/open-url! "https://github.com/EmotionChipMissing/Spool/releases") s))
+    (when (and (eq? (car event) :execute) (eq? s.panel :commands))
+      => (route (Studio-update s {.panel #f}) (cadr event)))
+    (when (and (eq? (car event) :workshop) (equal? (cadr event) "font")) => (document-request s :custom-font))
+    (when (eq? (car event) :file) => (document-request s (cadr event)))
+    (when (tool-command? (car event)) => (workshop-event s event))
+    (when (and s.ink-mode (eq? (car event) :back)) => (workshop-event s '(tool-stop-ink)))
+    (when (or (memq (car event) '(service-reply radio-grant pause))
+        (and (eq? (car event) :native-service) (memq (cadr event) '(radio find kitty)))
+        (and (eq? (car event) :timer) (eq? (cadr event) :pump))) => (radio-event s event))
+    (when (and (memq (car event) '(timer worker)) (memq (cadr event) '(picker transfer))) => (document-event s event))
+    (else => (reduce-app s event))))
+(defn dispatch [s event]
+  (moi/extend-effects [next (route s event)]
+    (let* [changed (or (not (equal? s.profile next.profile)) (not (equal? s.stock next.stock)))
+        result (if changed (Studio-update next {.cutoff (v (correction next) 3)}) next)
+        t (if (or (eq? result s) (eq? (car event) :start)) result (persist s result))]
+      (cond
+        (when (eq? s.request t.request) => (update-notice t))
+        (when (member (v t.request 1) '("update-check" "news-seen" "update-install" "update-auto"))
+          => (update-request t (v t.request 1)))
+        (when (member (v t.request 1) '("open" "export" "import-iran")) =>
+          (document-request t (string->symbol (v t.request 1))))
+        (else => (radio-request t t.request))))))
+(defview root [s viewport safe]
+  (view/system-bars! (not s.night) (not s.night))
+  (let [display-state (cond
+        (when (and (eq? s.page :preview) (not s.sent) (not (size-error s.profile s.stock)))
+          => (guard (e [else (Studio-update s {.validation "Check the label artwork."})])
+            (proof-image (proof-config s) (correction s)) s))
+        (when (and (eq? s.page :editor) (not s.drag) (not s.ink-mode) (small-text? s.doc))
+          => (Studio-update s {.legibility "Some text is very small."}))
+        (else => s))]
+    (host/service :os (json/stringify (widget-labels s)) (radio-page (screen display-state viewport safe)))))
+(view/run-viewport initial dispatch root)

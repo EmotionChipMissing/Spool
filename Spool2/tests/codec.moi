@@ -1,0 +1,10 @@
+(import
+  (open moi/test)
+  (open app/codec))
+(test "Legacy custom font fingerprint format"
+  (expect (font-fingerprint (string->utf8 "abc")) => "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+  (expect (font-fingerprint (make-bytevector 1000 97)) => "41edece42d63e8d9bf515a9ba6932e1c20cbc9f5a5d134645adb5db1b9737ea3"))
+(test "Version 1 inline PNG data URLs support all padding lengths"
+  (for-each (fn [b] (expect (url-to-png (png-to-url b)) => b))
+    (list #vu8(137 80 78 71 13 10 26 10) #vu8(137 80 78 71 13 10 26 10 1) #vu8(137 80 78 71 13 10 26 10 1 255)))
+  (expect-raises condition? (url-to-png "../../photo.png")))

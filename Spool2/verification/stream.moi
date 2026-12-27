@@ -1,0 +1,24 @@
+(import
+  moi
+  moi/view
+  spool-host:host
+  moi-bluetooth/ble)
+;; Run only with verification/loopback.py listening on localhost. No printer commands.
+(defevent next [s event]
+  (on :start []
+    => (moi/with-effects s (moi/after :run .4)))
+  (on :timer [:run _]
+    => (view/service-command! :os "tcp9100" #vu8(127 0 0 1) 10500)
+       :probe)
+  (on :service-reply [:os id :done value]
+    => (if (eq? s :probe)
+         (let [raw (make-bytevector 32772 42)]
+           (bytevector-copy! #vu8(127 0 0 1) 0 raw 0 4)
+           (view/service-command! :os "tcp9100" raw 10500)
+           :write)
+         (begin (moi/log-line "PASS local TCP") :complete)))
+  (on :service-reply [:os id status value]
+    => (moi/log-line "FAIL local TCP")
+       :failed)
+  (else => s))
+(view/run :start next (fn [s] (host/service :os "" (ble/service :kitty (view/label :title "Local transport check")))))

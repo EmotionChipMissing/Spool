@@ -1,0 +1,69 @@
+(library (app projects)
+  (export validate-design portable-project unpack-project)
+  (import
+    moi/json
+    (open app/model)
+    (open app/geometry)
+    (open app/codec))
+  (defn need [ok] (unless ok (error 'project "Invalid .spool file")))
+  (defn numeric [a i lo hi]
+    (let [n (v a i)] (need (and (fixnum? n) (<= lo n hi))) n))
+  (defn validate-design [d]
+    (need (and (vector? d) (<= 9 (vector-length d) 10) (string? (v d 0))
+        (<= (string-length (v d 0)) 100) (boolean? (v d 3)) (boolean? (v d 8))
+        (vector? (v d 4)) (<= (vector-length (v d 4)) 100)))
+    (let [w (* 8 (numeric d 1 20 150)) h (* 8 (numeric d 2 6 150))]
+      (need (valid-size? (design-stock d)))
+      (when (v d 3) (need (= w h)))
+      (when (= (vector-length d) 10) (numeric d 9 0 7))
+      (for-each (fn [a]
+          (need (and (vector? a) (<= 13 (vector-length a) 15) (string? (v a 1))
+              (member (v a 0) '("text" "shape" "picture" "border" "ink" "barcode" "qr" "arrow" "dimension" "table" "art" "symbol"))))
+          (numeric a 4 1 (- w (numeric a 2 0 w))) (numeric a 5 1 (- h (numeric a 3 0 h)))
+          (need (or (= (v a 6) iran-id) (< (numeric a 6 0 43) 44)))
+          (for-each (fn [i] (need (boolean? (v a i)))) '(7 8 10))
+          (numeric a 9 0 2) (numeric a 11 0 3)
+          (when (v a 12)
+            (let [r (v a 12)]
+              (need (and (vector? r) (= (vector-length r) 4)))
+              (numeric r 0 0 4096) (numeric r 2 1 4096)
+              (numeric r 1 0 4096) (numeric r 3 1 4096)))
+          (when (> (vector-length a) 13) (numeric a 13 0 50))
+          (let [o (options a)]
+            (need (and (vector? o) (= (vector-length o) 19)))
+            (for-each (fn [i mx]
+                (if (= i 13) (let [key (v o 13)]
+                    (need (and (string? key) (or (equal? "" key)
+                          (and (= (string-length key) 64)
+                            (for-all (fn [c] (or (char<=? #\0 c #\9) (char<=? #\a c #\f))) (string->list key)))))))
+                  (numeric o i (case i [(15 16) -100] [(5 6 7 11 12 18) 1] [else 0]) mx)))
+              (iota 19) '(1 1 3 2 2 12 12 12 3 99 99 100 100 0 3 100 100 100 350))
+            (need (and (<= (+ (v o 9) (v o 11)) 100) (<= (+ (v o 10) (v o 12)) 100))))
+          (when (equal? (v a 0) "ink")
+            (vector-for-each (fn [path] (need (vector? path))
+                (vector-for-each (fn [p] (need (= (vector-length p) 2)) (numeric p 0 0 1000) (numeric p 1 0 1000)) path))
+              (json/parse (v a 1))))) (layers d)))
+    (need (<= (string-length (json/stringify d)) 7600))
+    d)
+  (defn remap [d mapper]
+    (change d 5 "Mine" 6 0 7 "" 4 (vector-map (fn [a]
+          (if (and (equal? (v a 0) "picture") (not (equal? (v a 1) "nidec")))
+            (change a 1 (mapper (v a 1))) a)) (v d 4))))
+  (defn portable-project [docs library read-image]
+    (need (<= 1 (length docs) (if library 500 1)))
+    (let* [size 0
+        data (map (fn [d] (remap (validate-design d) (fn [name]
+                (let [url (png-to-url (read-image name))]
+                  (set! size (+ size (string-length url))) (need (< size 67108864)) url)))) docs)
+        bytes (string->utf8 (json/stringify (vector "Spool" 1 (if library "library" "project") (list->vector data))))]
+      (need (<= (bytevector-length bytes) 67108864)) bytes))
+  (defn unpack-project [bytes]
+    (need (and (bytevector? bytes) (<= (bytevector-length bytes) 67108864)))
+    (let* [root (json/parse (utf8->string bytes)) kind (v root 2) docs (v root 3) images '()]
+      (need (and (= (vector-length root) 4) (equal? (v root 0) "Spool") (= (v root 1) 1)
+          (member kind '("library" "project")) (<= 1 (vector-length docs) (if (equal? kind "project") 1 500))))
+      (let [result (vector-map (fn [d]
+              (validate-design (remap d (fn [url]
+                    (let [name (string-append (uid) "-" (number->string (length images)) ".png")]
+                      (set! images (cons (cons name (url-to-png url)) images)) name))))) docs)]
+        (vector kind result images)))))

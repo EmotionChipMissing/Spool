@@ -1,0 +1,15 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application android:supportsRtl="true">
+    <provider android:name="studio.spool.host.Bridge$Startup" android:authorities="${applicationId}.legacy" android:exported="false"/>
+    <!-- Moi consumes real finger events. Mouse copies and poll markers split
+         the consecutive moves that its scroll handler can coalesce. -->
+    <meta-data android:name="SDL_ENV.SDL_TOUCH_MOUSE_EVENTS" android:value="0"/>
+    <meta-data android:name="SDL_ENV.SDL_POLL_SENTINEL" android:value="0"/>
+    <receiver android:name="studio.spool.host.Bridge$Result" android:exported="false"/>
+    <receiver android:name="studio.spool.device.RecentWidget" android:label="Spool · Reprint" android:exported="false">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/spool_host_recent"/>
+    </receiver>
+    <activity android:name="studio.spool.device.RecentWidget$Open" android:exported="false" android:theme="@android:style/Theme.NoDisplay" android:noHistory="true"/>
+  </application>
+</manifest>

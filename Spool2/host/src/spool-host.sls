@@ -1,0 +1,5 @@
+(library (spool-host)
+  (export service)
+  (import (chezscheme) (prefix (moi view) view/))
+  (define (service key settings owner)
+    (view/native-service key "spool-host" settings owner)))

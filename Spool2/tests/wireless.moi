@@ -1,0 +1,85 @@
+(import
+  (open moi/test)
+  (open app/model)
+  (open app/printers)
+  (open app/projects)
+  (open app/wire)
+  (open app/codec))
+(defn black [pixels width x y]
+  (let [offset (* 4 (+ x (* width y)))]
+    (bytevector-copy! #vu8(0 0 0 255) 0 pixels offset 4)))
+(test "Kitty BLE identifies the supported 384-dot family, including model suffixes"
+  (for-each (fn [id] (expect (profile-for id) => "Kitty"))
+    '("_ZZ00" "GB01" "GB02" "gb03_1" "GT01" "MX05" "MX06" "MX08" "MX09" "MX10" "MX11" "PD01" "YT01" "SC03h" "MXTP-01"))
+  (expect (profile-for "MX07") => #f)
+  (expect (profile-for "Kitty speaker") => #f)
+  (expect (profile-for "MXW01") => #f)
+  (expect (likely? '#("GT01" "00:00:00:00:00:01" #f "Kitty")) => #t))
+(test "Reject missing or ambiguous Kitty characteristics and respect flow control"
+  (let* [service "0000ae30-0000-1000-8000-00805f9b34fb"
+      out (vector cat-write 4) in (vector cat-notify 16)
+      row (vector service (vector out in))]
+    (expect (cat-inventory (vector row)) => service)
+    (expect (cat-inventory (vector row row)) => #f)
+    (expect (cat-inventory (vector (vector service (vector in)))) => #f)
+    (expect (cat-inventory (vector (vector service (vector (vector cat-write 2) in)))) => #f)
+    (expect (cat-inventory (vector (vector service (vector out out in)))) => #f)
+    (expect (cat-flow #vu8(81 120 174 1 1 0 16 112 255)) => :pause)
+    (expect (cat-flow #vu8(81 120 174 1 1 0 0 0 255)) => :resume)
+    (expect (cat-flow #vu8(81 120 174 1 1 0 16 0 255)) => #f)))
+(test "Single leftmost dot matches independent CRC8 fixtures, new start and blank-feed variants"
+  (let [pixels (make-bytevector (* 384 80 4) 255)]
+    (black pixels 384 0 0)
+    (let* [r (thermal-raster "Kitty" pixels 384 80 160 #f)
+        one (cat-packet "GB01" r) new (cat-packet "GB03" r) mx (cat-packet "MX05" r)]
+      (expect (font-fingerprint one) => "f0ed2068e1eec154e71da92315f14482062f9b563c6116a6a41704f76bb08443")
+      (expect (font-fingerprint new) => "9cac87b10c466b989777f56c7c4d497ad54df6c0a0b9ef3c6ab78bec1bcc7356")
+      (expect (font-fingerprint mx) => "a0bb9ac46c16e3b610e73ca8effc9e5324136268b6b36a66d4048b11194778f7")
+      (expect (cat-packet "MX10" r) => mx)
+      (expect (cat-packet "MX11" r) => one)
+      (expect-raises condition? (cat-packet #f r))
+      (expect-raises condition? (cat-packet "GT01" (change r 4 0)))
+      (expect (bytevector-length (cat-chunk new 0)) => 20)
+      (expect (cat-chunk new 4600) => #vu8(255)))))
+(test "P-touch widths, horizontal lengths and project round trips"
+  (for-each (fn [mm]
+      (for-each (fn [n]
+          (let* [stock (vector n mm #f) d (change (mk stock) 5 "Mine")]
+            (expect (size-error "PT-P750W" stock) => #f)
+            (expect (validate-design d) => d)
+            (expect (v (v (unpack-project (portable-project (list d) #f (fn [id] #f))) 1) 0) => d))) '(30 150))) tape-widths)
+  (for-each (fn [stock] (expect (string? (size-error "PT-P750W" stock)) => #t))
+    '(#(29 24 #f) #(151 12 #f) #(40 13 #f) #(40 4 #f) #(40 40 #t)))
+  (expect-raises condition? (validate-design (mk '#(121 81 #f)))))
+(test "TZe physical proof clips backing, maps top and bottom pins, has no extra cuts"
+  (for-each (fn [mm pins]
+      (let* [w (print-dots "PT-P750W" 60) h (print-dots "PT-P750W" mm)
+          rgba (make-bytevector (* w h 4) 255) top (div (- h pins) 2)
+          offset (div (- 128 pins) 2)]
+        (black rgba w 0 top)
+        (black rgba w 14 top)
+        (black rgba w (- w 15) (+ top pins -1))
+        (let* [r (thermal-raster "PT-P750W" rgba w h 160 #f)
+            packet (frame-job "PT-P750W" r) n (- w 28)
+            last (+ 138 (* 19 (- n 1)))]
+          (expect (v r 4) => 2)
+          (expect (bytevector-u8-ref (v r 0) (* w top 4)) => 255)
+          (expect (bytevector-length packet) => (+ 139 (* 19 n)))
+          (expect (bytevector-u8-ref packet 111) => mm)
+          (expect (bytevector-u16-ref packet 113 (endianness little)) => n)
+          (expect (bytevector-u8-ref packet 138) => 71)
+          (expect (bytevector-u8-ref packet (+ 141 (div offset 8))) => (bitwise-arithmetic-shift-right 128 (mod offset 8)))
+          (expect (bytevector-u8-ref packet (- (+ last 18) (div offset 8))) => (bitwise-arithmetic-shift-left 1 (mod offset 8)))
+          (expect (bytevector-u8-ref packet (+ last 19)) => 26))))
+    tape-widths '(32 50 70 112 128)))
+(test "Wi-Fi input accepts local IPv4, normalizes Persian digits and rejects URL or port injection"
+  (for-each (fn [ip] (expect (lan-ip ip) => #f))
+    '("127.0.0.1" "192.168.01.3" "172.32.0.1" "8.8.8.8" "10.1.1.256" "http://192.168.1.1" "10.1.2.3:9100" "10..1.1" "192.168.1"))
+  (expect (tcp-payload "172.31.0.3" #vu8(2 3)) => #vu8(172 31 0 3 2 3))
+  (let* [pt (fold-left update initial '((printer) (profile "PT-P750W") (apply-stock) (lan "۱۹۲.۱۶۸.۱.۲۵")))
+      t (update pt '(wifi))]
+    (expect pt.stock => '#(60 12 #f))
+    (expect (v t.request 2) => '#("192.168.1.25" "PT-P750W"))
+    (expect (Studio-profile (decode (encode pt))) => "PT-P750W")
+    (expect (Studio-op (update pt '(queues))) => "")
+    (expect (Studio-scanning (update pt '(scan))) => #f)))

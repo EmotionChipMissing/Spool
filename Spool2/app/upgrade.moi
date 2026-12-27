@@ -1,0 +1,58 @@
+(library (app upgrade)
+  (export
+    import-android! restored! library-file draft-file local-bytes
+    has-local?)
+  (import
+    moi/files
+    moi/json
+    moi/storage
+    moi/system
+    (open app/model)
+    (open app/legacy))
+
+  ;; Android keeps the same files directory for all releases of an app ID.
+  ;; Leave both copies of each v1 snapshot untouched for recovery.
+  (defn mobile [] (eq? (system/platform) :android))
+  (defn library-file [] (if (mobile) "designs-v2.json" "designs.json"))
+  (defn draft-file [] (if (mobile) "draft-v2.json" "draft.json"))
+  (defn restored! [root name old decoder]
+    (let-values [[state origin] (files/read-snapshot root name decoder)]
+      (if (and (eq? origin :missing) (not (equal? old name)))
+        (files/read-snapshot root old decoder)
+        (values state origin))))
+
+  ;; Existing 1.x assets are immutable and may be large. Read them in place
+  ;; only for the exact generated names. New imports always go under data/.
+  (defn legacy-file [name]
+    (and (mobile)
+      (or (equal? name "iransans.font")
+        (let* [n (string-length name) end (cond
+              (when (and (= n 40) (equal? ".png" (substring name 36 n))) => 36)
+              (when (and (= n 69) (equal? ".font" (substring name 64 n))) => 64)
+              (else => #f))]
+          (and end (for-all (fn [c] (or (char<=? #\0 c #\9) (char<=? #\a c #\f)
+                  (and (= end 36) (char=? c #\-)))) (string->list (substring name 0 end))))))
+      (let [path (string-append (storage/preferences-directory "Spool") name)]
+        (and (file-exists? path) (not (file-symbolic-link? path)) path))))
+  (defn has-local? [root name] (or (files/exists? root name) (and (legacy-file name) #t)))
+  (defn local-bytes [root name]
+    (let [old (and (not (files/exists? root name)) (legacy-file name))]
+      (if old
+        (call-with-port (open-file-input-port old)
+          (fn [p]
+            (let [bytes (get-bytevector-n p 16777217)]
+              (unless (and (bytevector? bytes) (<= (bytevector-length bytes) 16777216)) (error 'upgrade "Invalid file size"))
+              bytes)))
+        (files/read-bytes root name))))
+  (defn import-android! [root s]
+    (defn seed [name row]
+      (let-values [[before source] (files/read-snapshot root name json/parse)]
+        (when (eq? source :missing) (files/write-snapshot! root name (json/stringify row) json/parse))))
+    (when (and (mobile) (not (files/exists? root "legacy-done")))
+      (let [data (json/parse (files/read-text root "legacy-android.json"))]
+        (seed "gap.json" (vector (json/ref data "restore" "")))
+        (when (pair? (json/members data))
+          (seed "tools.json" (legacy-tools data s))
+          (seed "updates.json" (vector (json/ref data "enabled" #t) 0 (json/ref data "installed" "1.14.1") #f)))
+        (files/write-text! root "legacy-done" "2")
+        (files/remove-file! root "legacy-android.json")))))

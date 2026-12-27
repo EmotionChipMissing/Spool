@@ -1,0 +1,105 @@
+(import
+  moi
+  moi/canvas
+  moi/view
+  moi/files
+  moi/layout
+  moi/json
+  moi-imaging:imaging
+  moi-barcode:barcode
+  (open app/model)
+  (open app/codec)
+  (open app/render)
+  (open app/radio)
+  (open app/generators)
+  (open app/projects)
+  (open app/wire)
+  (open app/printers)
+  (open app/geometry))
+(defn verify-layer [a printer-id]
+  (let* [d (validate-design (change (mk (vector 50 50 #f)) 4 (vector a)))
+      s (Studio-update initial {.profile printer-id .doc d .printer-name "GT01"
+          .stock (if (brother? printer-id) '#(60 12 #f) (design-stock d))})]
+    (job-packet (queue-data s) 0 (correction s))))
+(defn check-tools []
+  (defn sample [kind data] (stock-item kind data 20 20 360 360))
+  (for-each (fn [id] (verify-layer (sample "text" "Spool") id)) profiles)
+  (for-each (fn [width]
+      (let* [d (mk (vector 80 width #f)) label (change d 4 (vector (fresh d "text" "SPOOL" 1)))
+          state (Studio-update initial {.doc label .profile "PT-P750W" .stock (design-stock label)})
+          packet (job-packet (queue-data state) 0 (correction state))]
+        (unless (= (bytevector-u8-ref packet 111) width) (error 'print "Wrong tape width")))) tape-widths)
+  (moi/log-line "PROFILES 9 OK · TZe 6/9/12/18/24")
+  (for-each (fn [i]
+      (verify-layer (change (sample "text" (if (fa-face? (face-at i)) "کارگاه ۱۲۳" "Spool 123")) 6 i) "M220")) (iota 44))
+  (moi/log-line "FONTS 44 OK")
+  (for-each (fn [sym] (verify-layer (sample "symbol" (v sym 0)) "M220")) symbols)
+  (moi/log-line "SYMBOLS 144 OK")
+  (for-each (fn [i]
+      (verify-layer (set-option (sample "text" "ROUND") 2 i) "M220")
+      (let* [fa (set-option (sample "text" "مقاومت 10kΩ") 2 i)
+          doc (change (mk '#(50 50 #t)) 4 (vector fa)) st (Studio-update initial {.doc doc})]
+        (verify-layer fa "M220")
+        (when (>= i 2)
+          (files/write-bytes! (files/open-root "SpoolNextTests") (format "curve~a.png" i)
+            (imaging/encode (proof-image (proof-config st) (correction st)) :png))))
+      (let* [a (sample "picture" "nidec")
+          b (set-option (set-option a 11 92) 9 5)
+          c (set-option (set-option (set-option b 15 -10) 16 15) 17 20)]
+        (verify-layer (set-option (set-option c 14 i) 8 i) "M220"))) (iota 4))
+  (for-each (fn [name] (verify-layer (sample "border" name) "M220"))
+    '("Outline" "Double" "Dashed" "Dots" "Ornate"))
+  (for-each (fn [layer] (verify-layer layer "M220"))
+    (list (sample "arrow" "") (sample "dimension" "") (sample "table" "Part|Value|Qty\nR1|1 kΩ|20")
+      (sample "ink" "[[[100,320],[220,90],[660,610]]]") (change (sample "text" "ABC") 8 #t)))
+  (moi/log-line "TOOLS OK"))
+(defn check-all []
+  (let [n 0 failed 0 scanned 0 root (files/open-root "SpoolNextTests")]
+    (for-each (fn [d]
+        (guard (e [else (set! failed (+ 1 failed))
+              (moi/log-line (format "FAIL ~a ~a ~a" n (v d 0) (with-output-to-string (fn [] (display-condition e)))))])
+          (let* [s (Studio-update initial {.doc d .stock (design-stock d)}) cfg (proof-config s)
+              r (print-raster cfg (correction s)) img (v r 0) data (frame-job "M220" (v r 1))]
+            (when (memv n '(0 2 50 99 118 130 144))
+              (files/write-bytes! root (format "proof~a.png" n) (imaging/encode img :png)))
+            (when (= n 2)
+              ;; SHA-256 of the public v1.14.1 tests/fixtures/reference.bin.
+              (files/write-bytes! root "nidec.bin" data)
+              (unless (equal? (font-fingerprint data) "51246cec2822bdfcda3ae797223d51f9bfa7be7db0dea31bba95f7a896f8b035")
+                (error 'nidec "Printer bytes differ from the original"))
+              (for-each (fn [id]
+                  (let* [paper (with-finish s.stock id)
+                      label (change (mk paper) 4 (v d 4)) t (Studio-update s {.stock paper .doc label})]
+                    (unless (equal? (job-packet (queue-data t) 0 (correction t)) data)
+                      (error 'paper "Finish appeared on the print")))) (iota 8))
+              (moi/log-line "NIDEC 12816 bytes exact with all 8 finishes"))
+            (for-each (fn [a] (when (member (v a 0) '("barcode" "qr"))
+                  (let* [qr (equal? (v a 0) "qr")
+                      symbol (image-code qr (v a 1) (v a 4) (v a 5) #f)
+                      decoded (barcode/read-code symbol)]
+                    (unless (and decoded (equal? (v decoded 1) (v a 1))) (error 'code "mismatch"))
+                    (set! scanned (+ scanned 1))))) (layers d))))
+        (set! n (+ n 1))) starters)
+    (moi/log-line (format "PROOFS ~a FAILED ~a CODES ~a" n failed scanned))
+    (unless (and (= failed 0) (= n 145) (= scanned 22)) (error 'render "Catalog check failed"))
+    (let* [s (generate (Studio-update initial {.tool-values '#(12 "1000" "10000" "A01" "Axial" "1%" "1/4 W")}) 0)
+        q (queue-data s) start (job-packet q 0 (correction s)) last (job-packet q 12 (correction s))]
+      (when (or (equal? start last) (not (= 20016 (bytevector-length start) (bytevector-length last))))
+        (error 'series "Job mismatch"))
+      (for-each (fn [i] (job-packet q i (correction s))) (iota 13))
+      (moi/log-line "BATCH 13 M220 packets OK"))
+    (let* [png (files/read-bytes root "proof0.png")
+        d (change (car starters) 4 (vector (stock-item "picture" "image.png" 0 0 160 80)))
+        out (unpack-project (portable-project (list d) #f (fn [id] png)))]
+      (unless (equal? (cdar (v out 2)) png) (error 'file "Embedded picture changed"))
+      (moi/log-line "PROJECT embedded PNG OK"))
+    (check-tools)
+    (moi/log-line "PASS Spool renderer")))
+(defevent next [s event]
+  (on :start []
+    => (moi/with-effects s (moi/after :test .05)))
+  (on :timer [:test _]
+    => (check-all)
+       "Finished")
+  (else => s))
+(view/run "Checking label proofs" next (fn [str] (view/label :title str)))

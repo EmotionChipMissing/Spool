@@ -1,0 +1,130 @@
+(library (app geometry)
+  (export
+    options set-option at-index split-lines split-by
+    find-layer move-layer stage-box edit-drawing equal-gaps
+    gesture-result distribute apply-options calibration-key correction)
+  (import (open app/model))
+  (def defaults '#(0 0 0 0 0 3 3 3 0 0 0 100 100 "" 0 0 0 0 180))
+  (defn options [a] (if (> (vector-length a) 14) (v a 14) defaults))
+  (defn set-option [a i val]
+    (let [ext (if (> (vector-length a) 14) a
+          (list->vector (append (vector->list a)
+              (if (= (vector-length a) 13) (list (if (eqv? (v a 6) 3) 5 0)) '()) (list defaults))))]
+      (change ext 14 (change (options ext) i val))))
+  (defn apply-options [s layer]
+    (record-change s (change s.doc 4 (change (v s.doc 4) s.pick layer)) s.pick))
+  (defn edit-drawing [s]
+    (let [a (current s) fields s.tool-values]
+      (if (or (not a) (fixed? a) (not s.replacing) (not (eq? s.panel (string->symbol (v a 0))))) s
+        (let [b (case s.panel
+              [(table) (set-option (set-option (set-option (change a 1 (v fields 2)) 6 (v fields 0)) 7 (v fields 1)) 5 (v fields 3))]
+              [(dimension border) (set-option (change a 1 (v fields 0)) 5 (v fields 1))]
+              [(ink arrow) (set-option a 5 (v fields 0))]
+              [else a])]
+          (if (equal? b a) (Studio-update s {.panel #f}) (apply-options s b))))))
+  (defn at-index [seq n fallback] (if (and (>= n 0) (< n (length seq))) (list-ref seq n) fallback))
+  (defn split-by [text delim]
+    (let loop [start 0 i 0 out '()]
+      (cond
+        (when (= i (string-length text)) => (reverse (cons (substring text start i) out)))
+        (when (char=? delim (string-ref text i)) => (loop (+ i 1) (+ i 1) (cons (substring text start i) out)))
+        (else => (loop start (+ i 1) out)))))
+  (defn split-lines [text] (split-by text #\newline))
+  (defn calibration-key [profile stock]
+    (format "~a/~a/~a/~a/~a" profile (v stock 0) (v stock 1) (v stock 2) (finish-of stock)))
+  (defn correction [s]
+    (let [entry (find (fn [e] (equal? (v e 0) (calibration-key s.profile s.stock))) s.calibration)]
+      (or entry '#("" 0 0 160))))
+  ;; The same sheet transform drives painting, hit testing and resize handles.
+  (defn stage-box [d width height margin zoom]
+    (let* [w (* 8 (v d 1)) h (* 8 (v d 2))
+        k (max .001 (* zoom (min (/ (- width (* margin 2)) w) (/ (- height (* margin 2)) h))))]
+      (vector (* .5 (- width (* k w))) (* .5 (- height (* k h))) k w h)))
+  (defn find-layer [d x y tolerance]
+    (let [items (v d 4)]
+      (let loop [i (- (vector-length items) 1)]
+        (if (< i 0) -1
+          (let [a (v items i)]
+            (if (and (not (fixed? a))
+                (<= (- (v a 2) tolerance) x (+ (v a 2) (v a 4) tolerance))
+                (<= (- (v a 3) tolerance) y (+ (v a 3) (v a 5) tolerance)))
+              i (loop (- i 1))))))))
+  (defn snap [start span total others axis threshold]
+    (let [best (+ 1 threshold) offset 0 guide #f]
+      (for-each (fn [target]
+          (for-each (fn [point]
+              (let [delta (- target point)]
+                (when (and (<= (abs delta) threshold) (< (abs delta) best))
+                  (set! offset delta) (set! best (abs delta)) (set! guide target))))
+            (list start (+ start (/ span 2)) (+ start span))))
+        (append (list 0 (/ total 2) total)
+          (apply append (map (fn [b]
+                (let [p (v b axis) q (v b (+ axis 2))]
+                  (list p (+ p (/ q 2)) (+ p q)))) others))))
+      (vector (+ start offset) guide)))
+  ;; Nearest visible neighbors must overlap the dragged layer on the other
+  ;; axis. Return both gaps in document dots for snapping and for the guides.
+  (defn equal-gaps [a others axis threshold]
+    (let* [cross (- 5 axis) size (+ 2 axis) side (+ 2 cross)
+        start (v a axis) end (+ start (v a size)) low (v a cross) high (+ low (v a side))
+        left #f right #f]
+      (for-each (fn [b]
+          (when (and (< (v b cross) high) (> (+ (v b cross) (v b side)) low))
+            (let* [x (v b axis) y (+ x (v b size))]
+              (when (and (< y start) (or (not left) (> y left))) (set! left y))
+              (when (and (> x end) (or (not right) (< x right))) (set! right x))))) others)
+      (and left right (<= (abs (- (- start left) (- right end))) (* 2 threshold))
+        (vector left start end right))))
+  (defn move-layer [s i dx dy resize tolerance]
+    (let* [a (v (v s.doc 4) i)
+        others (filter (fn [b] (and (not (eq? b a)) (zero? (v (options b) 1)))) (layers s.doc))
+        tol (if (and s.snapping (not s.ignore-snap) (not resize)) tolerance -1)
+        x (snap (+ (v a 2) dx) (v a 4) (* 8 (v s.doc 1)) others 2 tol)
+        y (snap (+ (v a 3) dy) (v a 5) (* 8 (v s.doc 2)) others 3 tol)
+        edited (if resize
+          (change a 4 (min (- (* 8 (v s.doc 1)) (v a 2)) (+ dx (v a 4)))
+            5 (min (- (* 8 (v s.doc 2)) (v a 3)) (+ dy (v a 5))))
+          (change a 2 (v x 0) 3 (v y 0)))]
+      (let* [bounds (fit s.doc edited)
+          horizontal (and (not (v x 1)) (equal-gaps bounds others 2 tol))
+          vertical (and (not (v y 1)) (equal-gaps bounds others 3 tol))
+          position (fn [axis pair] (if pair
+              (div (- (+ (v pair 0) (v pair 3)) (v bounds (+ axis 2))) 2) (v bounds axis)))
+          moved (change bounds 2 (position 2 horizontal) 3 (position 3 vertical))]
+        (vector i moved (v x 1) (v y 1)
+          (and (>= tol 0) (equal-gaps moved others 2 1/2))
+          (and (>= tol 0) (equal-gaps moved others 3 1/2))))))
+  (defn gesture-result [s kind x y dx dy k]
+    (let* [a (current s) corner (and a (not (fixed? a))
+          (< (* k (abs (- x (v a 2) (v a 4)))) 17)
+          (< (* k (abs (- y (v a 3) (v a 5)))) 17))
+        i (if corner s.pick (find-layer s.doc x y (/ 3 k)))]
+      (cond
+        (when (eq? kind :cancel) => (Studio-update s {.drag #f}))
+        (when (memq kind '(tap long-press)) =>
+          (let [next (Studio-update s {.pick i .drag #f})]
+            (if (and (>= i 0) (or (eq? kind :long-press) (and (= i s.pick) (editable? (current next)))))
+              (update next '(edit)) next)))
+        (when (< i 0) => (Studio-update s {.drag #f}))
+        (else =>
+          (let [result (move-layer s i dx dy corner (/ 5 k))]
+            (if (eq? kind :drag-end)
+              (let [next (Studio-update s {.drag #f .pick i})]
+                (if (equal? (current next) (v result 1)) next (apply-options next (v result 1))))
+              (Studio-update s {.drag result})))))))
+  (defn distribute [s axis]
+    (let* [ls (v s.doc 4)
+        ids (sort (fn [i j] (< (v (v ls i) axis) (v (v ls j) axis)))
+          (filter (fn [i] (not (fixed? (v ls i)))) (iota (vector-length ls))))
+        n (length ids)]
+      (if (< n 3) (Studio-update s {.notice "Select at least three unlocked layers."})
+        (let* [first (v ls (car ids)) last (v ls (car (reverse ids)))
+            size (+ axis 2) distance (- (+ (v last axis) (v last size)) (v first axis))
+            space (/ (- distance (apply + (map (fn [i] (v (v ls i) size)) ids))) (- n 1))
+            out (vector-copy ls) pos (v first axis)]
+          (if (< space 0) (Studio-update s {.notice "Not enough space."})
+            (begin
+              (for-each (fn [i]
+                  (vector-set! out i (change (v ls i) axis (exact (round pos))))
+                  (set! pos (+ pos (v (v ls i) size) space))) ids)
+              (record-change s (change s.doc 4 out) s.pick))))))))

@@ -1,0 +1,126 @@
+{
+  "id": "studio.spool.next",
+  "name": "Spool",
+  "flavors": {
+    "stable": {
+      "targets": [
+        "arm64-v8a"
+      ],
+      "id": "studio.spool.moi"
+    }
+  },
+  "version": "2.0.0",
+  "dependencies": {
+    "moi-bluetooth": {
+      "version": "0.3.0",
+      "source": "https://github.com/moi-meta/moi-bluetooth/releases/download/v0.3.0/moi-bluetooth-0.3.0.zip",
+      "sha256": "ab27b47fce426aea780d79649ba81cf568514e5e31e9dffc163a97b11f58936d",
+      "constraints": {
+        "targets": [
+          "windows-x64",
+          "linux-x64",
+          "macos-arm64",
+          "macos-x64",
+          "android-arm64-v8a",
+          "android-x86_64"
+        ],
+        "sdk": {
+          "min": "2.10.0",
+          "before": "3.0.0"
+        }
+      },
+      "features": [
+        "discovery",
+        "ble"
+      ]
+    },
+    "moi-imaging": {
+      "version": "0.2.0",
+      "source": "https://github.com/moi-meta/moi-imaging/releases/download/v0.2.0/moi-imaging-0.2.0.zip",
+      "sha256": "b61527cf5769f3913d722ee9a30a48fed5616a9ca5eb7c4e6a0b6e25647d50e4",
+      "constraints": {
+        "targets": [
+          "windows-x64",
+          "linux-x64",
+          "macos-arm64",
+          "macos-x64",
+          "android-arm64-v8a",
+          "android-x86_64"
+        ],
+        "sdk": {
+          "min": "2.9.0",
+          "before": "3.0.0"
+        }
+      }
+    },
+    "moi-barcode": {
+      "version": "0.1.0",
+      "source": "https://github.com/moi-meta/moi-barcode/releases/download/v0.1.0/moi-barcode-0.1.0.zip",
+      "sha256": "da7ec59ebf1045d2585302bbe99aa4e5f74486c4f823b143c0531cc669df92eb",
+      "constraints": {
+        "targets": [
+          "windows-x64",
+          "linux-x64",
+          "macos-arm64",
+          "macos-x64",
+          "android-arm64-v8a",
+          "android-x86_64"
+        ],
+        "sdk": {
+          "min": "2.9.0",
+          "before": "3.0.0"
+        }
+      }
+    },
+    "moi-i18n": {
+      "version": "0.7.0",
+      "source": "https://github.com/moi-meta/moi-i18n/releases/download/v0.7.0/moi-i18n-0.7.0.zip",
+      "sha256": "05d4d62518f4188b75898cf44b902b5c12c11bb137c1ef2a846a566c275b14c6",
+      "constraints": {
+        "targets": [
+          "windows-x64",
+          "linux-x64",
+          "macos-arm64",
+          "macos-x64",
+          "android-arm64-v8a",
+          "android-x86_64"
+        ],
+        "sdk": {
+          "min": "2.0.0",
+          "before": "3.0.0"
+        }
+      }
+    },
+    "moi-icons": {
+      "version": "0.5.0",
+      "source": "https://github.com/moi-meta/moi-icons/releases/download/v0.5.0/moi-icons-0.5.0.zip",
+      "sha256": "ce1e51922a560c196a40234df13a1249e9bec749520d48811e13f2f857c6b46d",
+      "constraints": {
+        "targets": [
+          "windows-x64",
+          "linux-x64",
+          "macos-arm64",
+          "macos-x64",
+          "android-arm64-v8a",
+          "android-x86_64"
+        ],
+        "sdk": {
+          "min": "2.0.0-beta.1",
+          "before": "3.0.0",
+          "candidates": [
+            "2.0.0-rc.1"
+          ]
+        }
+      }
+    },
+    "spool-host": {
+      "source": "vendor/spool-host-2.0.7.zip",
+      "version": "2.0.7",
+      "sha256": "12a0ecdd66bc2248edcc0607cad7bb4f9f1d902b20e913d11e468a51130c79a1"
+    }
+  },
+  "androidIcon": "icon.png",
+  "renderer": "gpu",
+  "versionCode": 25,
+  "androidNeverForLocation": true
+}

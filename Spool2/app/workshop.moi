@@ -1,0 +1,272 @@
+(library (app workshop)
+  (export
+    workshop-name workshop? workshop-sheet workshop-event tool-command?
+    pen-event)
+  (import
+    moi/system
+    moi/view
+    moi/json
+    moi/canvas
+    (open app/model)
+    (open app/geometry)
+    (open app/generators)
+    (open app/style))
+  (def names '((commands "Commands") (queues "Windows printers") (home "Workshop") (editor "Tools") (files "Project files") (history "Print history")
+      (erase-log "Clear history") (chip "Integrated circuit") (cell "Battery") (sheet-qr "Datasheet QR")
+      (e-series "Resistors") (ranges "Batch print") (looks "Appearance") (calibration "Calibrate printer")
+      (drawing "Drawing tools") (text-more "Typography") (image-more "Crop & tone") (border "Border")
+      (ink "Freehand") (arrow "Arrow") (table "Table") (dimension "Dimension") (pen "Freehand") (guide "Guides") (organize "Layers")))
+  (defn workshop? [key] (and key (assq key names)))
+  (defn workshop-name [s] (tr s (cadr (assq s.panel names))))
+  (defn tool-command? [k] (memq k '(workshop tools-open tool-input tool-add tool-style tool-change tool-flag
+        tool-distribute tool-apply tool-range tool-resistor tool-calibrate tool-reprint tool-pin tool-erase tool-grid tool-snap
+        tool-rulers tool-color tool-black tool-stop-ink tool-start-ink tool-layer tool-target tool-design)))
+  (defn panel [s key]
+    (let [a (correction s)]
+      (Studio-update s {.panel key .replacing #f .notice ""
+          .tool-values (case key
+            [(commands) '#("")]
+            [(chip) '#("NE555" "Texas Instruments" "DIP" "8" "Timer" "")]
+            [(cell) '#("18650" "Li-ion" "3.7 V" "3000 mAh" "" "")]
+            [(sheet-qr) '#("NE555" "https://www.ti.com/lit/ds/symlink/ne555.pdf")]
+            [(e-series) '#(12 "1000" "10000" "A01" "Axial" "1%" "1/4 W")]
+            [(table) '#(3 3 "Part|Value|Qty\nR1|1 kΩ|20\nR2|10 kΩ|50" 3)]
+            [(border) '#("Double" 3)] [(pen) '#(3)] [(dimension) '#("" 3)]
+            [(calibration) (vector (number->string (/ (v a 1) 8.0)) (number->string (/ (v a 2) 8.0))
+                (number->string s.cutoff))]
+            [else '#()])})))
+  (defn add-drawing [s key]
+    (let* [d s.doc w (* 8 (v d 1)) h (* 8 (v d 2)) fields s.tool-values
+        bw (if (eq? key :border) (- w 12) (div (* w 4) 5))
+        bh (case key [(border) (- h 12)] [(table) (div (* h 2) 3)] [(arrow) 32] [else (min (div h 2) 65)])
+        item (stock-item (symbol->string key)
+          (case key [(table) (v fields 2)] [(border dimension) (v fields 0)] [else ""])
+          (div (- w bw) 2) (div (- h bh) 2) bw bh)]
+      (add-layer s (case key
+          [(border) (set-option (set-option item 5 (v fields 1)) 8 (if (v d 3) 1 0))]
+          [(table) (set-option (set-option (set-option item 6 (v fields 0)) 7 (v fields 1)) 5 (v fields 3))]
+          [(dimension) (set-option item 5 (v fields 1))]
+          [else item]))))
+  (defn pen-event [s kind x y dx dy]
+    (let* [w (* 8 (v s.doc 1)) h (* 8 (v s.doc 2))
+        point (fn [x y] (vector (limit (exact (round (/ (* x 1000) w))) 0 1000)
+            (limit (exact (round (/ (* y 1000) h))) 0 1000)))
+        points (if (null? s.ink-path) (list (point x y)) s.ink-path)
+        path (if (>= (length points) 240) points (cons (point (+ x dx) (+ y dy)) points))]
+      (case kind
+        [(drag) (Studio-update s {.ink-path path})]
+        [(drag-end)
+          (let* [data (json/stringify (vector (list->vector (reverse path))))
+              item (set-option (stock-item "ink" data 0 0 w h) 5 (v s.tool-values 0))]
+            (add-layer (Studio-update s {.ink-path '()}) item))]
+        [else (Studio-update s {.ink-path '()})])))
+  (defn calibration [s]
+    (let* [vals (map parse-number (vector->list s.tool-values)) x (car vals) y (cadr vals) cutoff (caddr vals)
+        key (calibration-key s.profile s.stock)]
+      (unless (and (<= -5 x 5) (<= -5 y 5) (fixnum? cutoff) (<= 32 cutoff 224)) (error 'calibrate "Range"))
+      (Studio-update s {.calibration (cons (vector key (exact (round (* x 8))) (exact (round (* y 8))) cutoff)
+            (filter (fn [r] (not (equal? key (v r 0)))) s.calibration))
+          .cutoff cutoff .panel #f .notice "Calibration saved"})))
+  (defn target [s]
+    (let* [d (mk s.stock) x (* 4 (v d 1)) y (* 4 (v d 2)) arm (min 32 (- y 2))
+        design (change d 0 "Calibration" 4 (vector
+            (stock-item "shape" "Line" (- x 32) (- y 1) 64 2)
+            (stock-item "shape" "Line" (- x 1) (- y arm) 2 (* 2 arm))))]
+      (update (update s (list :workshop-result (vector "design" design 0))) '(preview))))
+  (defn edit-option [s key value]
+    (let* [a (current s) o (options a)
+        revised (cond
+          (when (eq? key :invert) => (change a 8 (not (v a 8))))
+          (when (eq? key :track) => (change (set-option a 0 (v o 0)) 13 value))
+          (else => (set-option a key value)))]
+      (if (or (fixed? a) (> (+ (v (options revised) 9) (v (options revised) 11)) 100)
+          (> (+ (v (options revised) 10) (v (options revised) 12)) 100))
+        (Studio-update s {.notice "Check the values."})
+        (Studio-update (apply-options s (change revised 12 #f)) {.panel s.panel}))))
+  (defevent handle [s event]
+    (on :workshop [name]
+      => (panel s (string->symbol name)))
+    (on :tools-open [key]
+      => (panel s key))
+    (on :tool-layer [i]
+      => (Studio-update s {.pick i .panel #f}))
+    (on :tool-input [i value]
+      => (Studio-update s {.tool-values (change s.tool-values i value) .notice ""}))
+    (on :tool-change []
+      => (edit-drawing s))
+    (on :tool-add [key]
+      => (add-drawing s key))
+    (on :tool-apply []
+      => (circuit s))
+    (on :tool-range []
+      => (let* [fields s.tool-values n (length (resistances (v fields 0) (parse-number (v fields 1)) (parse-number (v fields 2))))]
+           (if (<= n 100) (generate s 0) (Studio-update s {.panel :ranges}))))
+    (on :tool-resistor [index]
+      => (generate s index))
+    (on :tool-grid []
+      => (Studio-update s {.grid (not s.grid)}))
+    (on :tool-snap []
+      => (Studio-update s {.snapping (not s.snapping)}))
+    (on :tool-rulers []
+      => (Studio-update s {.rulers (not s.rulers)}))
+    (on :tool-flag [i idx]
+      => (let* [items (v s.doc 4) a (v items i)
+             t (apply-options (Studio-update s {.pick i}) (set-option a idx (- 1 (v (options a) idx))))]
+           (Studio-update t {.panel :organize})))
+    (on :tool-style [i val]
+      => (edit-option s i val))
+    (on :tool-distribute [axis]
+      => (distribute s axis))
+    (on :tool-calibrate []
+      => (calibration s))
+    (on :tool-target []
+      => (target s))
+    (on :tool-color [n]
+      => (Studio-update s {.color n}))
+    (on :tool-black []
+      => (Studio-update s {.black (not s.black)}))
+    (on :tool-start-ink []
+      => (Studio-update s {.panel #f .ink-mode #t .pick -1 .ink-path '()}))
+    (on :tool-stop-ink []
+      => (Studio-update s {.panel #f .ink-mode #f .ink-path '()}))
+    (on :tool-pin [id]
+      => (let [date (v (list-ref s.history id) 0)]
+           (Studio-update s {.pin (if (= s.pin date) -1 date)})))
+    (on :tool-reprint [id]
+      => (update s (list :workshop-result (vector "reprint" (v (list-ref s.history id) 1) 0))))
+    (on :tool-erase []
+      => (Studio-update s {.panel #f .history '() .pin -1}))
+    (else => s))
+  (defn workshop-event [s event]
+    (guard (e [else (Studio-update s {.notice "Check the values."})]) (handle s event)))
+  (defn workshop-sheet [s w]
+    (def a (current s))
+    (def fields s.tool-values)
+    (defn btn [name event] (mini-btn s name (tr s name) event #f))
+    (defn go [key] (btn (cadr (assq key names)) (list :tools-open key)))
+    (defn choose [key labels events current]
+      (let [n (length labels)]
+        (hstack key 5 (map (fn [name e i]
+              (view/size (/ (- w (* 5 (- n 1))) n) 46 (mini-btn s i (tr s name) e (= current i))))
+            labels events (iota n)))))
+    (defn option [key names]
+      (choose key names (map (fn [n] (list :tool-style key n)) (iota (length names))) (v (options a) key)))
+    (defn field [i name]
+      (let [label (tr s name) first (* .37 w)]
+        (hstack i 6 (list (view/size first 48 (paint :label 48 (fn [width h] (start-title s 2 24 label 14 (ink s) (- width 4)))))
+            (view/size (- w first 6) 48 (view/direction (if (or (memq s.panel '(e-series calibration)) (member name '("Pins" "Voltage" "Capacity" "Date" "Datasheet URL"))) :ltr :auto)
+                (view/field :input label (v fields i) (fn [str] (list :tool-input i str)))))))))
+    (defn form [names start] (map field (map (fn [i] (+ i start)) (iota (length names))) names))
+    (defn value-control [key name current lo hi step event]
+      (hstack key 4 (list
+          (view/size (- w 104) 46 (paint :value 46 (fn [width h]
+                (start-title s 0 23 (format "~a   ·   ~a" (tr s name) current) 14 (ink s) width))))
+          (view/size 48 46 (view/disabled (<= current lo) (mini-btn s :minus "−" (event (max lo (- current step))) #f)))
+          (view/size 48 46 (view/disabled (>= current hi) (mini-btn s :plus "+" (event (min hi (+ current step))) #f))))))
+    (defn step [i name lo hi] (value-control i name (v fields i) lo hi 1 (fn [x] (list :tool-input i x))))
+    (defn adjust [i name lo hi delta] (value-control i name (v (options a) i) lo hi delta (fn [x] (list :tool-style i x))))
+    (defn switch-row [key name yes]
+      (hstack key 4 (list (view/size (- w 68) 48
+            (paint :label 48 (fn [width h] (start-title s 0 24 (tr s name) 15 (ink s) width))))
+          (view/size 64 48 (view/switch :switch (tr s name) yes (list key))))))
+    (defn commit [key]
+      (if s.replacing (action s :apply (tr s "Done") '(tool-change))
+        (action s :insert (tr s "Add") (list :tool-add key))))
+    (defn done [] (action s :done (tr s "Done") '(back)))
+    (list-column :workshop 6
+      (case s.panel
+        [(queues) (cons (small s :raw (tr s "Select a RAW queue for this exact model."))
+            (map (fn [name] (btn name (list :queue name))) s.queues))]
+        [(commands)
+          (let* [rows (if (eq? s.page :editor)
+                '(("Save design" save) ("Print preview" preview) ("Layers" panel layers)
+                   ("Tools" tools-open editor) ("Undo" undo) ("Redo" redo) ("Drawing tools" tools-open drawing)
+                   ("Duplicate" copy) ("Delete" delete) ("Guides" tools-open guide)
+                   ("Distribute horizontally" tool-distribute 2) ("Distribute vertically" tool-distribute 3)
+                   ("Export .spool" file save-project))
+                '(("New label" stock create) ("Templates" tab templates) ("Saved" tab saved)
+                   ("Printer" printer) ("Workshop" tools-open home) ("Print history" tools-open history)
+                   ("Project files" tools-open files) ("Resistors" tools-open e-series)
+                   ("Integrated circuit" tools-open chip) ("Battery" tools-open cell) ("Datasheet QR" tools-open sheet-qr)))
+              q (search-key (v fields 0))
+              hits (filter (fn [row] (or (equal? q "") (contains-text? (search-key (tr s (car row))) q)
+                    (contains-text? (search-key (car row)) q))) rows)]
+            (cons (view/size w 48 (view/autofocus (view/on-submit (if (null? hits) '(back) (list :execute (cdar hits)))
+                    (view/field (if (= (vector-length fields) 1) :command :active-command) (tr s "Commands") (v fields 0) (fn [value] (list :tool-input 0 value))))))
+              (map (fn [row] (btn (car row) (list :execute (cdr row)))) hits)))]
+        [(home) (map go '(e-series chip cell sheet-qr files calibration looks))]
+        [(files) (list (btn "Open project or backup" '(file open-project))
+            (btn "Back up library" '(file backup))
+            (small s :hint (tr s "Includes images. Install custom fonts separately."))
+            (small s :copies (tr s "Adds copies. Existing designs stay unchanged.")))]
+        [(editor) (list (and a (not (fixed? a)) (equal? (v a 0) "text") (go :text-more))
+            (and a (not (fixed? a)) (equal? (v a 0) "picture") (go :image-more))
+            (go :drawing) (go :organize) (go :guide)
+            (btn "Export .spool" '(file save-project)) (go :looks))]
+        [(guide) (list (switch-row :tool-snap "Snap" s.snapping)
+            (switch-row :tool-rulers "Rulers" s.rulers) (switch-row :tool-grid "Millimeter grid" s.grid) (done))]
+        [(looks) (list (choose :accent '("Iris" "Ocean" "Rose" "Forest")
+              '((tool-color 0) (tool-color 1) (tool-color 2) (tool-color 3)) s.color)
+            (switch-row :tool-black "AMOLED black" s.black) (done))]
+        [(drawing) (list (go :pen) (btn "Arrow" '(tool-add arrow)) (go :dimension) (go :table) (go :border))]
+        [(dimension) (list (field 0 "Caption · blank for mm") (step 1 "Stroke · dots" 1 12) (commit :dimension))]
+        [(ink arrow) (list (step 0 "Stroke · dots" 1 12) (commit s.panel))]
+        [(pen) (list (step 0 "Stroke · dots" 1 12) (action s :start (tr s "Freehand") '(tool-start-ink)))]
+        [(table) (list (step 0 "Rows" 1 12) (step 1 "Columns" 1 12)
+            (view/size w 144 (view/text-area :cells (tr s "Table") (v fields 2) (fn [str] (list :tool-input 2 str))))
+            (step 3 "Stroke · dots" 1 12) (commit :table))]
+        [(border) (append (map (fn [key] (mini-btn s key (tr s key) (list :tool-input 0 key) (equal? key (v fields 0))))
+              '("Outline" "Double" "Dashed" "Dots" "Ornate"))
+            (list (step 1 "Stroke · dots" 1 12) (commit :border)))]
+        [(organize) (append (map (fn [b i]
+                (let [o (options b)]
+                  (hstack i 4 (list
+                      (view/size (- w 154) 46 (mini-btn s :name (if (equal? (v b 0) "text") (layer-title b) (tr s (layer-title b))) (list :tool-layer i) (= s.pick i)))
+                      (view/size 75 46 (mini-btn s :lock (tr s (if (zero? (v o 0)) "Lock" "Unlock"))
+                          (list :tool-flag i 0) (= 1 (v o 0))))
+                      (view/size 71 46 (mini-btn s :hide (tr s (if (zero? (v o 1)) "Hide" "Show"))
+                          (list :tool-flag i 1) (= 1 (v o 1)))))))) (layers s.doc) (iota (length (layers s.doc))))
+            (list (btn "Distribute horizontally" '(tool-distribute 2))
+              (btn "Distribute vertically" '(tool-distribute 3)) (done)))]
+        [(text-more) (list (option 2 '("Straight" "Vertical" "Upper arc" "Lower arc"))
+            (adjust 18 "Arc · °" 10 350 10)
+            (option 3 '("Automatic" "Left to right" "Right to left"))
+            (option 4 '("Original" "English" "فارسی"))
+            (value-control :track "Tracking" (if (> (vector-length a) 13) (v a 13) 0) 0 50 1 (fn [x] (list :tool-style :track x)))
+            (mini-btn s :invert (tr s "White on black") '(tool-style invert #t) (v a 8)) (done))]
+        [(image-more) (list (option 8 '("Rectangle" "Rounded" "Oval" "Diamond"))
+            (option 14 '("Original" "Logo" "Photo" "Ordered"))
+            (adjust 15 "Brightness" -100 100 5) (adjust 16 "Contrast" -100 100 5)
+            (adjust 17 "Sharpness" 0 100 5) (adjust 11 "Width %" 1 100 5) (adjust 12 "Height %" 1 100 5)
+            (adjust 9 "Left %" 0 99 5) (adjust 10 "Top %" 0 99 5) (done))]
+        [(history)
+          (if (null? s.history) (list (small s :empty (tr s "No prints yet")))
+            (append (map (fn [entry i]
+                  (let [q (v entry 1)]
+                    (list-column i 2 (list
+                        (line s :recent :printer (v (v (v q 0) 1) 0) (format "~a × ~a" (tr s "Reprint") (v entry 2))
+                          (list :tool-reprint i))
+                        (and (eq? (system/platform) :android)
+                          (mini-btn s :pin (tr s (if (= s.pin (v entry 0)) "Unpin widget" "Pin to widget")) (list :tool-pin i) (= s.pin (v entry 0)))))))) s.history (iota (length s.history))) (list (go :erase-log))))]
+        [(erase-log) (list (button s :yes (tr s "Clear history") '(tool-erase) :danger) (done))]
+        [(calibration)
+          (append (list (small s :info (if s.fa "جابجایی مثبت به راست و پایین است." "Positive X moves right, positive Y moves down."))
+              (view/disabled s.dirty (btn "Create test label" '(tool-target))))
+            (form '("X · mm" "Y · mm" "Darkness") 0) (list (action s :save (tr s "Save") '(tool-calibrate))))]
+        [(chip cell sheet-qr)
+          (append (form (case s.panel
+                [(chip) '("Part number" "Manufacturer" "Package" "Pins" "Function" "Datasheet URL")]
+                [(cell) '("Battery" "Chemistry" "Voltage" "Capacity" "Date" "Datasheet URL")]
+                [else '("Part number" "Datasheet URL")]) 0)
+            (list (action s :generate (tr s "Create label") '(tool-apply))))]
+        [(e-series) (append (list (choose :series '("E12" "E24" "E48" "E96" "E192")
+                (map (fn [n] (list :tool-input 0 n)) '(12 24 48 96 192))
+                (- 5 (length (memv (v fields 0) '(12 24 48 96 192))))))
+            (form '("Minimum Ω" "Maximum Ω" "First bin" "Package" "Tolerance" "Power rating") 1)
+            (list (action s :generate (tr s "Preview") '(tool-range))))]
+        [(ranges) (let* [rows (resistances (v fields 0) (parse-number (v fields 1)) (parse-number (v fields 2))) n (length rows)]
+            (map (fn [start]
+                (mini-btn s start (format "~a–~a   ·   ~a – ~a" (+ 1 start) (min (+ start 100) n)
+                    (list-ref rows start) (list-ref rows (- (min (+ start 100) n) 1)))
+                  (list :tool-resistor start) #f)) (map (fn [i] (* i 100)) (iota (div (+ n 99) 100)))))]
+        [else (list (done))]))))

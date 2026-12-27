@@ -1,0 +1,156 @@
+(library (app updates)
+  (export update-start update-request update-event update-event? update-notice)
+  (import
+    moi
+    moi/view
+    moi/system
+    moi/http
+    moi/async
+    moi/build
+    moi/files
+    moi/json
+    (open app/model)
+    (open app/releases)
+    (open app/render)
+    (open app/codec))
+  (def installed (or (build/app-version) "2.0.0"))
+  (def platform (system/platform))
+  (def automatic #t)
+  (def checked 0)
+  (def seen installed)
+  (def candidate #f)
+  (def cached #f)
+  (def pending #f)
+  (def phase #f)
+  (def requested #f)
+  (defn now [] (time-second (current-time)))
+  (defn remember []
+    (guard (e [else #f])
+      (files/write-snapshot! (asset-root) "updates.json"
+        (json/stringify (vector automatic checked seen cached)) json/parse)))
+  (defn status [s name progress offer]
+    (let* [info (vector name installed (if candidate (v candidate 0) "")
+          (if candidate (format "~a KB" (div (+ (v (v candidate 1) 1) 1023) 1024)) "")
+          progress automatic offer)]
+      (Studio-update s {.release (change info 6 (and offer (not (eq? s.panel :updates))))})))
+  (defn update-notice [s]
+    (if (and (v s.release 6) (eq? s.page :home) (not s.dirty) (not s.scanning)
+        (not s.panel) (equal? "" s.pending) (equal? "" s.op) (equal? "" s.notice))
+      (Studio-update s {.panel :updates .release (change s.release 6 #f)}) s))
+  (defn update-start [s]
+    (guard (e [else #f])
+      (let-values [[data source] (files/read-snapshot (asset-root) "updates.json" json/parse)]
+        (when data (set! automatic (v data 0)) (set! checked (v data 1)) (set! seen (v data 2))
+          (let [row (and (> (vector-length data) 3) (v data 3))]
+            (when (and row (newer? (v row 0) installed) (files/exists? (asset-root) (dest)))
+              (set! cached row))))))
+    (let [unread (newer? installed seen)]
+      (unless unread (set! seen installed) (remember))
+      (status (Studio-update s {.unread unread}) "idle" 0 #f)))
+  (defn get [url limit]
+    (let loop [link url n 0]
+      (let* [res (http/fetch "GET" link '(("User-Agent" . "Spool") ("Accept" . "*/*")) #f 60 limit)
+          code (http/status res) redirect (http/header res "Location")]
+        (cond
+          (when (= code 200) => (http/body res))
+          (when (and (< n 2) (memv code '(301 302 303 307 308)) (permitted-redirect? redirect)) => (loop redirect (+ n 1)))
+          (else => (error 'release "Cannot retrieve release"))))))
+  (defn find-update [s]
+    (set! candidate #f)
+    (let [device platform]
+      (moi/with-effects (status s "checking" 0 #f)
+        (async/perform :release
+          (fn [progress cancelled?]
+            (choose-release (json/parse (utf8->string (get feed-url 4194304))) device installed)) 70))))
+  (defn dest [] (if (eq? platform :windows) "upgrade.zip" "upgrade.apk"))
+  (defn download [s]
+    (let* [item candidate package (v item 1) meta (v item 2) root (asset-root) name (dest)]
+      (moi/with-effects (status s (if requested "installing" "fetching") 0 #f)
+        (async/perform :download
+          (fn [progress cancelled?]
+            (when meta
+              (let [bytes (get (v meta 0) (v meta 1))]
+                (unless (and (= (bytevector-length bytes) (v meta 1)) (equal? (v meta 2) (font-fingerprint bytes)))
+                  (error 'release "Invalid manifest"))
+                (files/write-bytes! root "upgrade.json" bytes)))
+            (let [bytes (get (v package 0) (v package 1))]
+              (unless (and (not (cancelled?)) (= (v package 1) (bytevector-length bytes)))
+                (error 'release "Incomplete download"))
+              (files/write-bytes! root name bytes)
+              #t)) 140))))
+  (defn command [s kind]
+    (set! phase kind)
+    (set! pending (view/service-command! :os (symbol->string kind)
+        (if (eq? kind :cost) #vu8()
+          (string->utf8 (json/stringify (vector (files/resolve (asset-root) (dest))
+                (v candidate 0) (v (v candidate 1) 2) installed)))) 55000))
+    (if pending s (status s "failed" 0 #f)))
+  (defn update-request [s name]
+    (guard (e [else (status s "failed" 0 #f)])
+      (case (string->symbol name)
+        [(news-seen) (set! seen installed) (remember) s]
+        [(update-auto) (set! automatic (not automatic)) (remember)
+          (Studio-update s {.release (change s.release 5 automatic)})]
+        [(update-install)
+          (set! requested #t)
+          (cond
+            (when (and cached (equal? cached candidate) (files/exists? (asset-root) (dest)))
+              => (command (status s "installing" 100 #f) :install))
+            (when (and candidate (not (equal? "" (v (v candidate 1) 0)))) => (download s))
+            (else => (status s "failed" 0 #f)))]
+        [else (set! requested #f) (find-update s)])))
+  (defn update-event? [event]
+    (case (car event)
+      [(timer) (eq? (cadr event) :check-updates)]
+      [(worker) (memq (cadr event) '(release download))]
+      [(service-reply) (and pending (eq? (cadr event) :os) (equal? (caddr event) pending))]
+      [(native-service) (and (eq? (cadr event) :os) (member (caddr event) '("installer" "permission")))]
+      [else #f]))
+  (defevent handle [s event]
+    (on :timer [:check-updates _]
+      => (begin
+           (when (eq? platform :android) (view/service-command! :os "resume" #vu8() 4000))
+           (cond
+             (when (not (equal? (v s.release 0) "idle")) => s)
+             (when cached => (begin (set! candidate cached) (command (status s "checking" 0 #f) :verify)))
+             (when (and automatic (memq platform '(android windows)) (or (> checked (now)) (> (- (now) checked) 86400)))
+               => (find-update s))
+             (else => s))))
+    (on :worker [:release result data]
+      => (if (eq? result :done)
+           (begin (set! checked (if data 0 (now))) (set! candidate data) (remember)
+             (if data (command s :cost) (status s "latest" 0 #f)))
+           (status s "offline" 0 #f)))
+    (on :worker [:download result data]
+      => (if (eq? result :done) (command (status s (if requested "installing" "fetching") 100 #f) :verify)
+           (status s "failed" 0 #f)))
+    (on :service-reply [:os id result bytes]
+      => (begin
+           (set! pending #f)
+           (let [answer (and (eq? result :done) (utf8->string bytes))]
+             (when (eq? phase :verify)
+               ;; A persistent record must never become a download source. Only reverify local bytes.
+               (set! cached (and (equal? answer "ready")
+                   (vector (v candidate 0) (change (v candidate 1) 0 "") #f)))
+               (when cached (set! candidate cached))
+               (remember))
+             (cond
+               (when (eq? phase :cost) => (if (and (equal? answer "free") automatic)
+                   (download s) (status s "available" 0 automatic)))
+               (when (and (eq? phase :verify) (equal? answer "ready"))
+                 => (if (and requested (eq? s.panel :updates) (not s.dirty))
+                   (command (status s "installing" 100 #f) :install)
+                   (status s "ready" 100 automatic)))
+               (when (equal? answer "restart") => (begin (moi/request-quit!) s))
+               (when (member answer '("permission" "installing")) => (status s answer 100 #f))
+               (else => (begin (when (files/exists? (asset-root) (dest)) (files/remove-file! (asset-root) (dest)))
+                   (status s "invalid" 0 #f)))))))
+    (on :native-service [:os "permission" value]
+      when (and (eq? s.panel :updates) candidate)
+      => (if (equal? value "yes") (command (status s "installing" 100 #f) :install) (status s "cancelled" 100 #f)))
+    (on :native-service [:os "installer" value]
+      when candidate
+      => (status s value 100 #f))
+    (else => s))
+  (defn update-event [s event]
+    (guard (e [else (status s "failed" 0 #f)]) (handle s event))))

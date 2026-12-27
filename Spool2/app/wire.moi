@@ -1,0 +1,176 @@
+(library (app wire)
+  (export
+    thermal-raster frame-job media-query media-command parse-mode
+    chunks profile-for cat-packet cat-chunk)
+  (import
+    (open app/model)
+    (open app/printers))
+
+  (defn head-bytes [profile] (if (equal? profile "M02S") 72 (head-width profile)))
+  ;; Physical positions in pixel buffers can include unprintable backing.
+  ;; Keep it white in the proof. Only pack the centered head area.
+  ;; Result = [proof RGBA, packed rows, stride, height, ink count].
+  (defn thermal-raster [profile rgba w h cutoff diffuse]
+    (def tape (and (brother? profile) (find (fn [n] (= h (print-dots profile n))) tape-widths)))
+    (unless (and (member profile profiles) (fixnum? w) (fixnum? h)
+        (if (brother? profile) (and tape (<= (print-dots profile 30) w (print-dots profile 150)))
+          (and (<= 160 w (print-dots profile (max-width profile)))
+            (<= (print-dots profile 10) h (print-dots profile 150))))
+        (<= 0 cutoff 255) (= (* 4 w h) (bytevector-length rgba)))
+      (error 'thermal "Invalid raster geometry"))
+    (let* [head (if tape 128 (* 8 (head-bytes profile)))
+        dots (if tape (tape-pins tape) (min w head)) trim (div (- (if tape h w) dots) 2)
+        lines (if tape (- w 28) h)
+        full (or (continuous? profile) (equal? profile "M221"))
+        stride (if full (div head 8) (div (+ dots 7) 8))
+        pad (if full (div (- head dots) 2) 0)
+        packed (make-bytevector (* stride lines) 0)
+        proof (make-bytevector (* 4 w h) 255)
+        ink 0
+        row (make-vector (+ dots 2) 0.0) next (make-vector (+ dots 2) 0.0)]
+      (defn add [a i n] (vector-set! a i (+ (v a i) n)))
+      (do ([y 0 (+ y 1)]) ((= y lines))
+        (do ([x 0 (+ x 1)]) ((= x dots))
+          (let* [i (* 4 (if tape (+ 14 y (* (+ x trim) w)) (+ x trim (* y w)))) p (+ 1 x)
+              luma (/ (+ (* 299 (bytevector-u8-ref rgba i))
+                  (* 587 (bytevector-u8-ref rgba (+ i 1))) (* 114 (bytevector-u8-ref rgba (+ i 2)))) 1000.0)
+              level (if diffuse (limit (+ luma (v row p) (- 128 cutoff)) 0.0 255.0) luma)
+              black (< level (if diffuse 128 cutoff))]
+            (when black
+              (set! ink (+ ink 1))
+              (bytevector-u8-set! proof i 0)
+              (bytevector-u8-set! proof (+ i 1) 0)
+              (bytevector-u8-set! proof (+ i 2) 0)
+              (let* [dot (+ pad x) at (+ (* y stride) (div dot 8))]
+                (bytevector-u8-set! packed at (bitwise-ior (bytevector-u8-ref packed at)
+                    (bitwise-arithmetic-shift-right 128 (mod dot 8))))))
+            ;; Never diffuse into solid white or solid black code modules.
+            (when (and diffuse (< 0 luma 255))
+              (let [delta (/ (- level (if black 0 255)) 16.0)]
+                (add row (+ p 1) (* 7 delta))
+                (add next (- p 1) (* 3 delta))
+                (add next p (* 5 delta))
+                (add next (+ p 1) delta)))))
+        (when diffuse (let [tmp row] (set! row next) (set! next tmp) (vector-fill! next 0.0))))
+      (if tape (vector proof packed stride lines ink tape)
+        (vector proof packed stride h ink))))
+  ;; Brother Raster Command Reference, PT-P750W normal-resolution TZe.
+  ;; Each of the two 2 mm margins reserves 14 columns at 180 dpi.
+  (defn tape-packet [r]
+    (let [n (v r 3) data (v r 1)]
+      (unless (and (= (vector-length r) 6) (tape-pins (v r 5)) (= (v r 2) 16)
+          (positive? (v r 4)) (<= 185 n 1035) (= (* 16 n) (bytevector-length data)))
+        (error 'print "Empty or invalid TZe tape"))
+      (let-values [[out result] (open-bytevector-output-port)]
+        (put-bytevector out (make-bytevector 100 0))
+        (put-bytevector out #vu8(27 64 27 105 97 1 27 105 122 132 0))
+        (put-u8 out (v r 5)) (put-u8 out 0)
+        (put-u8 out (mod n 256)) (put-u8 out (div n 256))
+        (put-bytevector out #vu8(0 0 0 0 27 105 77 64 27 105 65 1 27 105 75 8 27 105 100 14 0 77 0))
+        (do ([i 0 (+ i 1)]) ((= i n))
+          (put-bytevector out #vu8(71 16 0))
+          (put-bytevector out data (* i 16) 16))
+        (put-u8 out 26)
+        (result))))
+  ;; 0x51 0x78 cat printer family. CRC-8/SMBUS covers payload only.
+  (defn octet-map [f] (list->vector (map f (iota 256))))
+  (def crc-table (octet-map (fn [b]
+        (do ([i 0 (+ i 1)] [n b (bitwise-xor (mod (* 2 n) 256) (if (>= n 128) 7 0))]) ((= i 8) n)))))
+  (def reversed (octet-map (fn [b]
+        (do ([i 0 (+ i 1)] [n b (div n 2)] [r 0 (+ (* 2 r) (mod n 2))]) ((= i 8) r)))))
+  (defn cat-packet [family raster]
+    (let [rows (v raster 3) data (v raster 1)]
+      (unless (and family (cat-family family) (= (v raster 2) 48) (<= 80 rows 1200)
+          (positive? (v raster 4)) (= (* rows 48) (bytevector-length data)))
+        (error 'print "Invalid Kitty printer or raster"))
+      (let-values [[out result] (open-bytevector-output-port)]
+        (defn emit [command payload]
+          (let [n (bytevector-length payload) crc 0]
+            (put-bytevector out #vu8(81 120)) (put-u8 out command) (put-u8 out 0)
+            (put-u8 out n) (put-u8 out 0)
+            (do ([i 0 (+ i 1)]) ((= i n))
+              (set! crc (v crc-table (bitwise-xor crc (bytevector-u8-ref payload i)))))
+            (put-bytevector out payload) (put-u8 out crc) (put-u8 out 255)))
+        (def line (make-bytevector 48))
+        (emit #xa3 #vu8(0))
+        (when (equal? family "GB03") (put-u8 out 18))
+        (emit #xa3 #vu8(0))
+        (emit #xa4 #vu8(50))
+        (emit #xbd #vu8(32))
+        ;; Keep the printer's factory heat setting.
+        (emit #xbe #vu8(1))
+        (emit #xa9 #vu8(0))
+        (emit #xa6 #vu8(170 85 23 56 68 95 95 95 68 56 44))
+        (do ([y 0 (+ y 1)]) ((= y rows))
+          (do ([k 0 (+ k 1)]) ((= k 48))
+            (bytevector-u8-set! line k (v reversed (bytevector-u8-ref data (+ (* 48 y) k)))))
+          (emit #xa2 line))
+        (emit #xa6 #vu8(170 85 23 0 0 0 0 0 0 0 23))
+        (emit #xbd #vu8(8))
+        (if (member family '("MX05" "MX06" "MX08" "MX09" "MX10"))
+          (let [blank (make-bytevector 48 0)]
+            (do ([i 0 (+ i 1)]) ((= i 128)) (emit #xa2 blank)))
+          (emit #xa1 #vu8(128 0)))
+        (emit #xa3 #vu8(0))
+        (result))))
+  (defn cat-chunk [data pos]
+    (let* [n (min 20 (- (bytevector-length data) pos)) b (make-bytevector n)]
+      (bytevector-copy! data pos b 0 n) b))
+  (defn frame-job [profile raster]
+    (cond
+      (when (brother? profile) => (tape-packet raster))
+      (when (kitty? profile) => (error 'print "Identify Kitty variant before framing"))
+      (else => (standard-packet profile raster))))
+  (defn standard-packet [profile raster]
+    (let* [data (v raster 1) stride (v raster 2) h (v raster 3)
+        pocket (pocket? profile)
+        block (if pocket 255 (if (meva? profile) 48 h))
+        prefix (cond
+          (when pocket => #vu8(27 64 27 97 1))
+          (when (equal? profile "M221") => #vu8(27 78 13 5 27 78 4 10 31 17 10))
+          (when (member profile '("M110" "M120")) => #vu8(27 78 13 5 27 78 4 8 31 17 10))
+          (else => #vu8()))
+        end (if pocket #vu8(27 100 2) (if (meva? profile) #vu8() #vu8(31 240 5 0 31 240 3 0)))]
+      (unless (and (member profile profiles) (> (v raster 4) 0)
+          (<= (print-dots profile 10) h (print-dots profile 150))
+          (<= 20 stride (head-bytes profile))
+          (or (not (or (continuous? profile) (equal? profile "M221"))) (= stride (head-bytes profile)))
+          (= (* stride h) (bytevector-length data)))
+        (error 'print "Empty or invalid label"))
+      (let-values [[out result] (open-bytevector-output-port)]
+        (put-bytevector out prefix)
+        (do ([y 0 (+ y block)]) ((>= y h))
+          (let [rows (min block (- h y))]
+            (put-bytevector out #vu8(29 118 48 0))
+            (put-u8 out stride) (put-u8 out 0)
+            (put-u8 out (mod rows 256)) (put-u8 out (div rows 256))
+            (put-bytevector out data (* y stride) (* rows stride))))
+        (put-bytevector out end)
+        (result))))
+  (def media-query #vu8(31 17 25))
+  (defn media-command [mode]
+    (case mode [(gap) #vu8(31 17 10)] [(continuous) #vu8(31 17 11)]
+      [else (error 'printer "Invalid paper mode")]))
+  ;; The status record can straddle read boundaries.
+  (defn parse-mode [bytes]
+    (let loop [i 0]
+      (and (< (+ i 2) (bytevector-length bytes))
+        (or (and (= 26 (bytevector-u8-ref bytes i)) (= 12 (bytevector-u8-ref bytes (+ i 1)))
+            (case (bytevector-u8-ref bytes (+ i 2)) [(10) :gap] [(11) :continuous] [else #f]))
+          (loop (+ i 1))))))
+  (defn chunks [data pos]
+    (let* [n (min 256 (- (bytevector-length data) pos)) b (make-bytevector n)]
+      (bytevector-copy! data pos b 0 n) b))
+  (defn profile-for [name]
+    (let [str (string-upcase name)]
+      (defn prefix [value]
+        (and (>= (string-length str) (string-length value))
+          (string=? value (substring str 0 (string-length value)))))
+      (cond
+        (when (cat-family name) => "Kitty")
+        (when (prefix "Q198") => "M220")
+        (when (exists prefix '("TP-P300" "TP_P300" "TPP300" "MEVA TP-P300" "MEVA TP P300" "MEVA TP_P300")) => "TP-P300")
+        (else => (find (fn [id]
+              (exists (fn [brand] (let* [key (string-append brand id) n (string-length key)]
+                    (and (prefix key) (or (= n (string-length str)) (memv (string-ref str n) '(#\space #\- #\_ #\.))))))
+                '("" "PHOMEMO " "PHOMEMO-" "MR.IN "))) phomemo-profiles))))))
