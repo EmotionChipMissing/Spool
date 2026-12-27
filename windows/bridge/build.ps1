@@ -3,17 +3,17 @@ $ErrorActionPreference='Stop'
 Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
     $Runtime='dist/runtime.zip'
-    $expected='91b0ac4007f28b62eeb3e1e5938e4385306ad44fcd753fe2a5c067e6a327bae4'
+    $expected='4f03b8aab826f74d31e76b43a797748af4da1570faebf4f862498d728fc2db10'
     if (!(Test-Path -LiteralPath $Runtime)) {
         New-Item -ItemType Directory -Force dist | Out-Null
-        Invoke-WebRequest 'https://github.com/EmotionChipMissing/Spool/releases/download/v2.0.0/Spool-Windows-x64-signed.zip' -OutFile dist/runtime.zip
+        Invoke-WebRequest 'https://github.com/EmotionChipMissing/Spool/releases/download/v2.0.1/Spool-Windows-x64-signed.zip' -OutFile dist/runtime.zip
         $Runtime='dist/runtime.zip'
     }
-    if ((Get-FileHash -LiteralPath $Runtime).Hash -ne $expected) { throw 'Expected the signed Spool 2.0.0 Windows archive' }
+    if ((Get-FileHash -LiteralPath $Runtime).Hash -ne $expected) { throw 'Expected the signed Spool 2.0.1 Windows archive' }
     if (!$Recompile) {
         # The two signing builds must embed byte-identical input. Moi's private
         # source-map IDs can vary from one source build to the next.
-        $pin='03307a0a954c03379662048a4885441a36254007d838b67d4ae8dbc98561c8e1'
+        $pin='cda183bef13f9e48bdb3266966cdbab1412b8f72b927460e6bd13f5a349d0dce'
         if ((Get-FileHash bridge/transfer.boot).Hash -ne $pin) {throw 'Unexpected transfer program'}
         Copy-Item bridge/transfer.boot dist/transfer.boot -Force
         return
@@ -25,7 +25,7 @@ try {
     Copy-Item ../Spool2/app $src -Recurse
     & $Moi build $src.FullName --target windows --offline --release
     if ($LASTEXITCODE) {throw 'Could not build the transfer utility'}
-    $archive="$env:MOI_SOURCE/build/release/studio.spool.transfer/transfer-1.14.2-windows-x64.zip"
+    $archive="$env:MOI_SOURCE/build/release/studio.spool.transfer/transfer-1.14.3-windows-x64.zip"
     Expand-Archive -LiteralPath $archive -DestinationPath "$src/output"
     Copy-Item "$src/output/app.boot" dist/transfer.boot -Force
 } finally {Pop-Location}

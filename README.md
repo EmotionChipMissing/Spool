@@ -39,7 +39,7 @@ Back up important projects before upgrading. [Release notes and checksums](https
 
 **Android 8+ · ARM64** — Open the signed `SpoolMoi.apk` or check for updates inside the official 1.14.1 app. Install over it without uninstalling. The 2.0 app reads your library, draft, images, fonts, history and calibration. The development preview has a different app ID. Export preview projects and import copies if needed.
 
-**Windows x64** — Already using Spool 1.x? Close other copies, open **Updates → Check now** and accept the Windows migration update. Choose **Install and restart**. The update opens Spool 2 automatically and copies your library locally, including templates, images, custom fonts and your draft. Keep using the same shortcut. [How migration and recovery work](windows/README.md#upgrade-to-spool-2)
+**Windows x64** — Already using Spool 1.x? Close other copies, open **Updates → Check now** and accept [1.14.3 for Windows](https://github.com/EmotionChipMissing/Spool/releases/tag/v1.14.3-windows). Choose **Install and restart**. The update opens Spool 2.0.1 automatically and copies your library locally, including templates, images, custom fonts and your draft. Keep using the same shortcut. [How migration and recovery work](windows/README.md#upgrade-to-spool-2)
 
 If you already use Spool 2, open **Updates** in the sidebar and install 2.0.1. For a fresh install, extract the full 2.0 ZIP into a writable folder and run `next.exe`. Windows may show an unknown publisher warning for the self-signed EmotionChipMissing certificate. No trust-store changes are required.
 

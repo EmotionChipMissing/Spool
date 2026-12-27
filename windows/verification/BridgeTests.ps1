@@ -30,6 +30,12 @@ function Set-Fixture {
 }
 Invoke-Bridge --bridge-test
 Assert-Bridge ((Get-Content -Raw "$store/windows-v1.done") -ceq '0') 'Empty profile opens 2.0'
+# An earlier launcher can be present if the owner updates again via --legacy.
+$prior="$checks/Spool 2/.spool-bridge"
+$oldMarker="91b0ac4007f28b62eeb3e1e5938e4385306ad44fcd753fe2a5c067e6a327bae4"
+[IO.File]::WriteAllText($prior,$oldMarker)
+Invoke-Bridge --bridge-test
+Assert-Bridge ((Get-Content $prior) -ceq $oldMarker -and (Get-Content "$checks/Spool 2.0.1/.spool-bridge") -ceq "4f03b8aab826f74d31e76b43a797748af4da1570faebf4f862498d728fc2db10") 'Side-by-side install leaves the earlier launcher intact'
 Move-Item -LiteralPath $store -Destination "$checks/empty"
 Set-Fixture
 Invoke-Bridge --bridge-test

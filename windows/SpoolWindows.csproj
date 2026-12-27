@@ -11,7 +11,7 @@
     <Authors>EmotionChipMissing</Authors>
     <Product>Spool</Product>
     <RootNamespace>Spool</RootNamespace>
-    <Version>1.14.2</Version>
+    <Version>1.14.3</Version>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <PublishSingleFile>true</PublishSingleFile>

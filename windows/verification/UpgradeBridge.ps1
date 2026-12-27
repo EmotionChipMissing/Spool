@@ -40,10 +40,10 @@ if((Get-Content "$root/worker.result") -ne '0'){throw 'Replacement failed'}
 $child=Get-Process -Id (Get-Content "$root/restarted") -ErrorAction SilentlyContinue
 if($child -and !$child.WaitForExit(60000)){throw 'Bridge timed out'}
 if((Get-Content "$checks/result.txt") -cne 'Ready 2'){throw 'Transfer failed'}
-if((Get-Item "$app/Spool.exe").VersionInfo.ProductVersion.Split('+')[0] -ne '1.14.2'){throw 'Wrong bridge'}
+if((Get-Item "$app/Spool.exe").VersionInfo.ProductVersion.Split('+')[0] -ne '1.14.3'){throw 'Wrong bridge'}
 Expand-Archive "$PSScriptRoot/../dist/runtime.zip" "$root/approved"
 foreach($file in Get-ChildItem "$root/approved" -File -Recurse){
     $path=[IO.Path]::GetRelativePath("$root/approved",$file.FullName)
     if((Get-FileHash "$checks/Spool 2/$path").Hash -ne (Get-FileHash $file.FullName).Hash){throw "Wrong 2.0 payload at $path"}
 }
-Write-Output "PASS 1.14.1 updater -> 1.14.2 -> both records, verified 2.0.0 runtime in $root"
+Write-Output "PASS 1.14.1 updater -> 1.14.3 -> both records, verified 2.0.1 runtime in $root"

@@ -16,7 +16,7 @@ On Windows and Linux the [desktop workspace](verification/screens/windows-editor
 
 **Android** · The signed release uses `studio.spool.moi` with the original certificate. Your labels, draft, history, paper calibration and imported assets stay on the phone. Development builds use a separate app ID. To move designs from the preview, export a backup there and restore it from Saved in the release.
 
-**Windows** · To upgrade from 1.x, open **Updates → Check now** in the old application and install the Windows migration update. It bundles the signed Spool 2 package, copies your library once and opens the new app. [What moves and how to recover](../windows/README.md#upgrade-to-spool-2). For future updates the 2.x application uses its own signed metadata.
+**Windows** · To upgrade from 1.x, open **Updates → Check now** in the old application and install [1.14.3 for Windows](https://github.com/EmotionChipMissing/Spool/releases/tag/v1.14.3-windows). It bundles the signed 2.0.1 package, copies your library once and opens the new app. [What moves and how to recover](../windows/README.md#upgrade-to-spool-2). For future updates the 2.x application uses its own signed metadata.
 
 The Linux package was built on Ubuntu 24.04. It needs the desktop libraries listed in [Moi's Linux guide](https://github.com/moi-meta/moi/blob/v2.12.0/docs/linux.md), plus libsoup 3, a file portal or Zenity for file selection, BlueZ for Bluetooth and GdkPixbuf for optional large-photo decoding. There is no GTK application or WebView in Spool 2.
 

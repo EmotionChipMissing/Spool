@@ -11,7 +11,7 @@ namespace Spool;
 // The converter has no access to the live store through its Moi files root.
 sealed class WindowsBridge : IDisposable
 {
-    const string ZipDigest="91b0ac4007f28b62eeb3e1e5938e4385306ad44fcd753fe2a5c067e6a327bae4";
+    const string ZipDigest="4f03b8aab826f74d31e76b43a797748af4da1570faebf4f862498d728fc2db10";
     const string Done="windows-v1.done";
     readonly string token=Guid.NewGuid().ToString("N");
     readonly string job, data, backup, runtime;
@@ -27,7 +27,19 @@ sealed class WindowsBridge : IDisposable
         job=Path.Combine(apps,"SpoolTransfer","data",token);
         data=Path.Combine(test?Program.Checks:Path.Combine(apps,"SpoolNext"),"data");
         backup=data+".before-windows-v1";
-        runtime=Path.Combine(test?Program.Checks:AppContext.BaseDirectory,"Spool 2");
+        var parent=test?Program.Checks:AppContext.BaseDirectory;
+        runtime=Path.Combine(parent,"Spool 2");
+        // A 1.14.2 launcher may already own this folder. Leave it and any
+        // in-place 2.x update intact when the legacy app is updated again.
+        if(Directory.Exists(runtime)){
+            Regular(runtime);
+            var marker=Path.Combine(runtime,".spool-bridge");
+            if(File.Exists(marker)){
+                Regular(marker);
+                if(File.ReadAllText(marker)=="91b0ac4007f28b62eeb3e1e5938e4385306ad44fcd753fe2a5c067e6a327bae4")
+                    runtime=Path.Combine(parent,"Spool 2.0.1");
+            }
+        }
     }
     static void Regular(string path){
         if(File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
