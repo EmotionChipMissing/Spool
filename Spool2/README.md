@@ -1,4 +1,4 @@
-# Spool 2.0.1
+# Spool 2.0.2
 
 A label editor for Android, Windows and Linux with a single [Moi 2.12.0](https://github.com/moi-meta/moi/releases/tag/v2.12.0) application. Back up important projects before upgrading. The Android release upgrades 1.14.1 in place. The Windows build uses its own store.
 
@@ -8,15 +8,17 @@ On Windows and Linux the [desktop workspace](verification/screens/windows-editor
 
 ## Install Spool
 
-| Platform | [Release downloads](https://github.com/EmotionChipMissing/Spool/releases/tag/v2.0.1) | Start |
+The packages below require a hardware GPU. See [desktop milestones](WINDOWS-MILESTONES.md) for graphics tests. Use the direct Windows ZIP below for new installations. The updater uses a separate archive with the previous launcher name.
+
+| Platform | [Release packages](https://github.com/EmotionChipMissing/Spool/releases/tag/v2.0.2) | Start |
 | --- | --- | --- |
 | Android ARM64, API 26+ | `SpoolMoi.apk` | Install over the official 1.x APK. Keep your old installation in place until Android completes the update. |
-| Windows x64 | `Spool-Windows-x64-signed.zip` | Extract the whole archive and run `next.exe`. The executable is self-signed by EmotionChipMissing. Windows may show an unknown publisher warning. |
-| Linux x64 | `Spool-Linux-x64.tar.gz` | Extract into a fresh directory and run `./next`. Keep the boot files, content, libraries and notices beside it. |
+| Windows x64 | `Spool-Windows-x64.zip` | Extract the whole archive and run `Spool.exe`. The executable is self-signed by EmotionChipMissing. Windows may show an unknown publisher warning. |
+| Linux x64 | `Spool-Linux-x64.tar.gz` | Extract into a fresh directory and run `./Spool`. Optionally run `./install-desktop.sh` after choosing the final location to add Spool to your applications menu. Keep the boot files, content, libraries and notices beside it. |
 
 **Android** · The signed release uses `studio.spool.moi` with the original certificate. Your labels, draft, history, paper calibration and imported assets stay on the phone. Development builds use a separate app ID. To move designs from the preview, export a backup there and restore it from Saved in the release.
 
-**Windows** · To upgrade from 1.x, open **Updates → Check now** in the old application and install [1.14.3 for Windows](https://github.com/EmotionChipMissing/Spool/releases/tag/v1.14.3-windows). It bundles the signed 2.0.1 package, copies your library once and opens the new app. [What moves and how to recover](../windows/README.md#upgrade-to-spool-2). For future updates the 2.x application uses its own signed metadata.
+**Windows** · To upgrade from 1.x, open **Updates → Check now** in the old application and install [1.14.4 for Windows](https://github.com/EmotionChipMissing/Spool/releases/tag/v1.14.4-windows). It bundles the signed 2.0.2 package, copies your library once and opens the new app. [What moves and how to recover](../windows/README.md#upgrade-to-spool-2). For future updates the 2.x application uses its own signed metadata.
 
 The Linux package was built on Ubuntu 24.04. It needs the desktop libraries listed in [Moi's Linux guide](https://github.com/moi-meta/moi/blob/v2.12.0/docs/linux.md), plus libsoup 3, a file portal or Zenity for file selection, BlueZ for Bluetooth and GdkPixbuf for optional large-photo decoding. There is no GTK application or WebView in Spool 2.
 
@@ -53,17 +55,18 @@ The translation catalog from the public 1.14.1 code is retained. The i18n depend
 
 ## Build and verify
 
-Use the SDK in `.moi-version` with its corresponding host toolchains and the package pins in `moi.json`. Run the following in a terminal in this directory. Use `moi.cmd` on Windows if needed. Run each desktop build on its matching OS.
+Use the SDK in `.moi-version` with its corresponding host toolchains and the package pins in `moi.json`. From this directory, run `python tool/prepare_gpu.py PATH_TO_MOI NEW_SDK_DIRECTORY` once. Use a fresh directory outside the original SDK. Set `MOI_SOURCE` to the new tree and put it first on `PATH`. This preserves the official SDK and enforces the required GPU policy during startup and device recovery. A plain 2.12.0 SDK permits software fallback. Use `moi.cmd` on Windows if needed. Run each desktop build on its matching OS.
 
 ```sh
 moi check .
 moi test .
 moi lint . --check
 moi fmt . --check
-moi build . --target windows --release
-moi build . --target linux --release
+moi build . --target windows --renderer gpu --release
+moi build . --target linux --renderer gpu --release
+sh tool/linux-package.sh "$MOI_SOURCE/build/release/studio.spool.next/Spool-2.0.2-linux-x64.tar.gz" Spool-Linux-x64.tar.gz
 ```
 
-For Android, set `MOI_SOURCE` to an unmodified pinned SDK checkout and run `./tool/android.ps1` from PowerShell. This adds the receiver declarations and Android touch settings during the build, then removes only the overlay it created. A direct CLI build skips both. Use the script for Android. Pass `-Release` only with the maintainer signing environment to select the stable flavor and original application ID. After changes to the host code, increment the local host package version and run `./tool/host.ps1` with PowerShell 7. Edit `tool/services.cpp.in` and `tool/handoff.ps1` for Windows. The script embeds the public certificate and shared shortcut code, builds the local ZIP and updates the dependency checksum. The first HTTP-enabled Android build also needs the SDK’s network dependencies in Gradle. The CLI places its outputs under the SDK build directory.  See [renderer checks](verification/README.md) for running the hardware-free verification program. No signing credentials, personal designs, paired addresses or network credentials belong in this tree.
+For Android, use the same prepared SDK and run `./tool/android.ps1` from PowerShell. This adds the receiver declarations and Android touch settings during the build, then removes only the overlay it created. A direct CLI build skips both. Use the script for Android. Pass `-Release` only with the maintainer signing environment to select the stable flavor and original application ID. After changes to the host code, increment the local host package version and run `./tool/host.ps1` with PowerShell 7. Edit `tool/services.cpp.in` and `tool/handoff.ps1` for Windows. The script embeds the public certificate and shared shortcut code, builds the local ZIP and updates the dependency checksum. The first HTTP-enabled Android build also needs the SDK’s network dependencies in Gradle. The CLI places its outputs under the SDK build directory.  See [renderer checks](verification/README.md) for running the hardware-free verification program. No signing credentials, personal designs, paired addresses or network credentials belong in this tree.
 
 Spool code is available under the [MIT license](LICENSE). Fonts, SDK components and third-party packages retain their respective licenses and notices.

@@ -1,0 +1,46 @@
+;; Optional asset preparation for dense desktop galleries. Run in an isolated
+;; project with the original assets/tiles. Copy the 145 numbered output PNGs
+;; to assets/desktop-tiles. Neither the documents nor print raster use them.
+(import
+  moi
+  moi/view
+  moi/files
+  moi/layout
+  moi/canvas
+  moi-imaging:imaging)
+
+(defn reduce-tile [name]
+  (let* [source (imaging/decode (canvas/asset-bytes (string-append "tiles/" name)) 2097152)
+      box (canvas/image-size source)
+      w (exact (layout/width box)) h (exact (layout/height box))
+      bytes (canvas/bitmap-rgba source) pitch (* w 4)
+      out (make-bytevector (* w h) 255)]
+    ;; Area average on white. The source previews contain printer ink, so
+    ;; treating transparent pixels as black would create an unwanted halo.
+    (defn white [pos]
+      (- 255 (div (+ 127 (* (- 255 (bytevector-u8-ref bytes pos))
+              (bytevector-u8-ref bytes (+ pos 3)))) 255)))
+    (unless (and (even? w) (even? h)) (error 'tile "Expected even dimensions" name))
+    (do ([y 0 (+ y 2)]) ((= y h))
+      (do ([x 0 (+ x 2)]) ((= x w))
+        (let* [p (* 4 (+ x (* w y))) q (+ p pitch)
+            v (div (+ 2 (white p) (white (+ p 4)) (white q) (white (+ q 4))) 4)
+            dest (+ (* 2 x) (* w y))]
+          (bytevector-u8-set! out dest v)
+          (bytevector-u8-set! out (+ 1 dest) v)
+          (bytevector-u8-set! out (+ 2 dest) v))))
+    (canvas/make-bitmap (div w 2) (div h 2) out)))
+(defn prepare []
+  (let [root (files/open-root "SpoolGalleryBuild")]
+    (do ([i 0 (+ i 1)]) ((= i 145))
+      (let [name (format "~a.png" i)]
+        (files/write-bytes! root name (imaging/encode (reduce-tile name) :png))))
+    (moi/log-line "Prepared 145 desktop tiles")))
+(defevent next [s event]
+  (on :start []
+    => (moi/with-effects s (moi/after :test .05)))
+  (on :timer [:test _]
+    => (prepare)
+       "Finished")
+  (else => s))
+(view/run "Preparing tiles" next (fn [str] (view/label :title str)))

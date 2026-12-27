@@ -2,7 +2,22 @@
 #include "moi_service.h"
 static Sint64 channel_id;
 static SDL_Window *primary;
-static void initKeys(SDL_Window *w) { primary=w; }
+static void initKeys(SDL_Window *w) {
+    primary = w;
+#if defined(__linux__)
+    // Moi 2.12 only embeds the Windows and Android application icons.
+    const char *base = SDL_GetBasePath();
+    char *path = NULL;
+    if (w && base && SDL_asprintf(&path, "%scontent/Spool.png", base) >= 0) {
+        SDL_Surface *icon = SDL_LoadPNG(path);
+        SDL_free(path);
+        if (icon) {
+            SDL_SetWindowIcon(w, icon);
+            SDL_DestroySurface(icon);
+        }
+    }
+#endif
+}
 static bool shortcut(const SDL_Event *e) {
     if(!channel_id || !primary) return false;
     if (e->type==SDL_EVENT_WINDOW_FOCUS_LOST || (e->type==SDL_EVENT_KEY_UP && (e->key.key==SDLK_LALT || e->key.key==SDLK_RALT)))

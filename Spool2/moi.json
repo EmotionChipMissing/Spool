@@ -1,6 +1,8 @@
 {
   "id": "studio.spool.next",
   "name": "Spool",
+  "executable": "Spool",
+  "windowsIcon": "icon.ico",
   "flavors": {
     "stable": {
       "targets": [
@@ -9,7 +11,7 @@
       "id": "studio.spool.moi"
     }
   },
-  "version": "2.0.1",
+  "version": "2.0.2",
   "dependencies": {
     "moi-bluetooth": {
       "version": "0.3.0",
@@ -114,13 +116,13 @@
       }
     },
     "spool-host": {
-      "source": "vendor/spool-host-2.0.7.zip",
-      "version": "2.0.7",
-      "sha256": "12a0ecdd66bc2248edcc0607cad7bb4f9f1d902b20e913d11e468a51130c79a1"
+      "source": "vendor/spool-host-2.0.9.zip",
+      "version": "2.0.9",
+      "sha256": "fe5d153725b141bdc73ab3e09a3b260f9a6abe5c9ce49b3e6e1259026703611e"
     }
   },
   "androidIcon": "icon.png",
   "renderer": "gpu",
-  "versionCode": 26,
+  "versionCode": 27,
   "androidNeverForLocation": true
 }

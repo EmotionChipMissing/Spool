@@ -4,7 +4,7 @@ The Windows release marked **self-signed** uses the publisher name **EmotionChip
 
 ## Before opening the ZIP
 
-Download `Spool-Windows-x64-signed.zip` from [Spool releases](https://github.com/EmotionChipMissing/Spool/releases). Verify the whole archive, including the offline editor in the web folder, with the [GitHub CLI](https://cli.github.com/).
+These instructions apply to the Windows 1.x migration launcher only. Download `Spool-Windows-x64-signed.zip` from the [1.14.4 Windows release](https://github.com/EmotionChipMissing/Spool/releases/tag/v1.14.4-windows). Verify the whole archive, including the offline editor in the web folder, with the [GitHub CLI](https://cli.github.com/).
 
 ```powershell
 gh attestation verify Spool-Windows-x64-signed.zip --repo EmotionChipMissing/Spool --signer-workflow EmotionChipMissing/Spool/.github/workflows/windows-sign.yml --deny-self-hosted-runners

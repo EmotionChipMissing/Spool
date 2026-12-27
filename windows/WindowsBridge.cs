@@ -11,12 +11,12 @@ namespace Spool;
 // The converter has no access to the live store through its Moi files root.
 sealed class WindowsBridge : IDisposable
 {
-    const string ZipDigest="4f03b8aab826f74d31e76b43a797748af4da1570faebf4f862498d728fc2db10";
+    const string ZipDigest="5a8b5de610a8e5104a0447d475a4d1b7cfc6cbf9df180d5e400daab5b037bb26";
     const string Done="windows-v1.done";
     readonly string token=Guid.NewGuid().ToString("N");
     readonly string job, data, backup, runtime;
     string Ready=>Path.Combine(job,"ready");
-    string Exe=>Path.Combine(runtime,"next.exe");
+    string Exe=>Path.Combine(runtime,"Spool.exe");
     int count;
     bool started;
     readonly bool test;
@@ -29,15 +29,15 @@ sealed class WindowsBridge : IDisposable
         backup=data+".before-windows-v1";
         var parent=test?Program.Checks:AppContext.BaseDirectory;
         runtime=Path.Combine(parent,"Spool 2");
-        // A 1.14.2 launcher may already own this folder. Leave it and any
+        // An older launcher may already own this folder. Leave it and any
         // in-place 2.x update intact when the legacy app is updated again.
         if(Directory.Exists(runtime)){
             Regular(runtime);
             var marker=Path.Combine(runtime,".spool-bridge");
             if(File.Exists(marker)){
                 Regular(marker);
-                if(File.ReadAllText(marker)=="91b0ac4007f28b62eeb3e1e5938e4385306ad44fcd753fe2a5c067e6a327bae4")
-                    runtime=Path.Combine(parent,"Spool 2.0.1");
+                if(File.ReadAllText(marker) is "4f03b8aab826f74d31e76b43a797748af4da1570faebf4f862498d728fc2db10" or "91b0ac4007f28b62eeb3e1e5938e4385306ad44fcd753fe2a5c067e6a327bae4")
+                    runtime=Path.Combine(parent,"Spool 2.0.2");
             }
         }
     }
@@ -96,11 +96,14 @@ sealed class WindowsBridge : IDisposable
     }
     void CheckIdle(){
         if(test)return;
-        foreach(var p in Process.GetProcessesByName("next")){
-            using(p){
-                if(!p.HasExited && (p.MainWindowTitle.StartsWith("Spool",StringComparison.OrdinalIgnoreCase)
-                    ||File.Exists(Path.Combine(Path.GetDirectoryName(p.MainModule!.FileName)!,"moipicture.dll"))))
-                    throw new IOException("Close Spool 2 and try again.");
+        foreach(var name in new[]{"Spool","next"}){
+            foreach(var p in Process.GetProcessesByName(name)){
+                using(p){
+                    if(p.Id==Environment.ProcessId || p.HasExited)continue;
+                    var path=p.MainModule?.FileName;
+                    if(path!=null && File.Exists(Path.Combine(Path.GetDirectoryName(path)!,"moipicture.dll")))
+                        throw new IOException("Close Spool 2 and try again.");
+                }
             }
         }
     }
@@ -167,7 +170,7 @@ sealed class WindowsBridge : IDisposable
         // Use the signed 2.0 host from the pinned archive with the transfer
         // program as its boot file. Never run the user's installation as a converter.
         Extract("Runtime",dir,ZipDigest);
-        File.Move(Path.Combine(dir,"next.exe"),Path.Combine(dir,"transfer.exe"));
+        File.Move(Path.Combine(dir,"Spool.exe"),Path.Combine(dir,"transfer.exe"));
         using(var program=typeof(WindowsBridge).Assembly.GetManifestResourceStream("Spool.Importer")!)
         using(var file=File.Create(Path.Combine(dir,"app.boot")))program.CopyTo(file);
         var spec=new ProcessStartInfo(Path.Combine(dir,"transfer.exe")){

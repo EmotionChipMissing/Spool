@@ -3,13 +3,13 @@ $ErrorActionPreference='Stop'
 Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
     $Runtime='dist/runtime.zip'
-    $expected='4f03b8aab826f74d31e76b43a797748af4da1570faebf4f862498d728fc2db10'
+    $expected='5a8b5de610a8e5104a0447d475a4d1b7cfc6cbf9df180d5e400daab5b037bb26'
     if (!(Test-Path -LiteralPath $Runtime)) {
         New-Item -ItemType Directory -Force dist | Out-Null
-        Invoke-WebRequest 'https://github.com/EmotionChipMissing/Spool/releases/download/v2.0.1/Spool-Windows-x64-signed.zip' -OutFile dist/runtime.zip
+        Invoke-WebRequest 'https://github.com/EmotionChipMissing/Spool/releases/download/v2.0.2/Spool-Windows-x64.zip' -OutFile dist/runtime.zip
         $Runtime='dist/runtime.zip'
     }
-    if ((Get-FileHash -LiteralPath $Runtime).Hash -ne $expected) { throw 'Expected the signed Spool 2.0.1 Windows archive' }
+    if ((Get-FileHash -LiteralPath $Runtime).Hash -ne $expected) { throw 'Expected the signed Spool 2.0.2 Windows archive' }
     if (!$Recompile) {
         # The two signing builds must embed byte-identical input. Moi's private
         # source-map IDs can vary from one source build to the next.
@@ -25,7 +25,7 @@ try {
     Copy-Item ../Spool2/app $src -Recurse
     & $Moi build $src.FullName --target windows --offline --release
     if ($LASTEXITCODE) {throw 'Could not build the transfer utility'}
-    $archive="$env:MOI_SOURCE/build/release/studio.spool.transfer/transfer-1.14.3-windows-x64.zip"
+    $archive="$env:MOI_SOURCE/build/release/studio.spool.transfer/transfer-1.14.4-windows-x64.zip"
     Expand-Archive -LiteralPath $archive -DestinationPath "$src/output"
     Copy-Item "$src/output/app.boot" dist/transfer.boot -Force
 } finally {Pop-Location}

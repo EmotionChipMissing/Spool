@@ -4,9 +4,9 @@ Run `moi test .` in the main project first. This checks model transitions, compa
 
 ## Rendering and packet verification
 
-1. In a separate scratch directory copy the project’s `app`, `vendor` and `assets` directories, `moi.json`, `.moi-version` and `icon.png`.
-2. Use [this entry point](main.moi) as `main.moi` in that directory. Build that copy on each host with Moi 2.12.0. Use the Windows and Linux target names in the project README.
-3. Launch the scratch executable from its own directory. On Linux without a real display, use a D-Bus session and Xvfb. Check stderr for `PASS Spool renderer` and no earlier errors. Close the window once it finishes.
+1. In a separate scratch directory copy the project’s `app`, `vendor`, `shaders` and `assets` directories, `moi.json`, `.moi-version`, `icon.ico` and `icon.png`.
+2. Use [this entry point](main.moi) as `main.moi` in that directory. Build that copy on each host with the isolated GPU tree prepared according to the project README. Use the Windows and Linux target names in the project README.
+3. Launch the scratch executable from its own directory. On Linux without a real display, use a D-Bus session and Xvfb with access to hardware graphics. Confirm the adapter name in the startup log. Check stderr for `PASS Spool renderer` and no earlier errors. Close the window once it finishes.
 
 The program creates test images under the separate SpoolNextTests data root. It does not mount a Bluetooth service or invoke any discovery, connection, write or feed operation. The same renderer, layers and packet generator as the app are used. Each of the 145 built-in templates must produce ink and a framed packet. Each of the 22 codes is decoded from its generated symbol bitmap. Scanning the final physical labels is a separate check.
 
@@ -53,3 +53,7 @@ Use an isolated copy with a separate app ID and empty store. Use the same Androi
 2. Collect monotonic logcat timestamps filtered to the test process and the TRACE lines. Use the test app's BLAST SurfaceView from `adb shell dumpsys SurfaceFlinger --list` with `dumpsys SurfaceFlinger --latency`. Snapshot before the gesture and about 280 ms after release. Keep only new rows with valid presentation times. Match consecutive paint records and frame rows starting at touch down. Check for dropped or shifted rows. On this device the first column fell within 18 ms after its matching paint during the analysis interval.
 3. Use the first down paint as the time origin. For a one-second linear swipe a position change of d logical units represents 1000 × d × display scale / signed swipe distance in physical pixels, in milliseconds. Subtract this reference time from each elapsed paint time and each elapsed presentation time (second column, converted from ns). Take medians between 200 and 910 ms of elapsed paint time. Count identical adjacent positions separately within each gesture. Exclude release and inertia.
 4. Compare both builds with the same density, speed and page content. This estimates relative lag with injected events. The down paint is a proxy for the start and the result excludes physical touch sampling. Recheck taps, a long drag, direction changes and page navigation in the uninstrumented package. Keep diagnostic logging out of builds for users.
+
+## GPU screenshot suite
+
+Run `python tool/gpu_screenshots.py PATH_TO_PREPARED_SDK` once on the isolated GPU SDK. It changes only the test runner and its screenshot capture target. Use `moi test . --screenshots` on a machine with a working GPU. These reference images are Windows Direct3D 12 captures. For Linux copy the tests to a separate disposable project with the same version of Spool and use `--update-baselines` there once, inspect the output, then run again without that flag. Different font and graphics backends can produce different edge pixels. A repeat pass verifies consistency within the renderer. It cannot establish cross-platform visual equivalence.

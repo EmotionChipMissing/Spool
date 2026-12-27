@@ -1,6 +1,6 @@
 {
   "name": "spool-host",
-  "version": "2.0.7",
+  "version": "2.0.9",
   "native": {
     "abi": 2,
     "sdk": {

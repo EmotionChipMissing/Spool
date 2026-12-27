@@ -8,7 +8,7 @@
 
 **Design and print thermal labels offline on Android, Windows and Linux.**
 
-[**Android · APK**](https://github.com/EmotionChipMissing/Spool/releases/latest/download/SpoolMoi.apk)　·　[**Windows x64 · ZIP**](https://github.com/EmotionChipMissing/Spool/releases/latest/download/Spool-Windows-x64-signed.zip)　·　[**Linux x64 · tar.gz**](https://github.com/EmotionChipMissing/Spool/releases/latest/download/Spool-Linux-x64.tar.gz)
+[**Android · APK**](https://github.com/EmotionChipMissing/Spool/releases/latest/download/SpoolMoi.apk)　·　[**Windows x64 · ZIP**](https://github.com/EmotionChipMissing/Spool/releases/latest/download/Spool-Windows-x64.zip)　·　[**Linux x64 · tar.gz**](https://github.com/EmotionChipMissing/Spool/releases/latest/download/Spool-Linux-x64.tar.gz)
 
 [Install and update](#install-and-update) · [Printer support](#printer-support) · [Workshop guide](Spool2/PROJECTS.md) · [Source and builds](Spool2/README.md#build-and-verify)
 
@@ -16,11 +16,13 @@
 
 </div>
 
-## What's new in 2.0.1
+## What's new in 2.0.2
 
-Windows and Linux bring back the 1.14.1 desktop workspace in Moi. Browse collections in the sidebar, search templates at the top and edit a label with the layer list and properties visible together. The Android layout stays the same.
+Switch between light and dark themes with a smoother wave, scroll large template collections and zoom in on sharper label previews. On Windows and Linux, the sidebar, layers and properties stay beside the canvas. Look for the Spool icon and the new **Spool** launcher.
 
-[Windows Home](Spool2/verification/screens/windows-home.png) · [Windows editor](Spool2/verification/screens/windows-editor.png) · [Choose paper](Spool2/verification/screens/new-label.png)
+**Hardware graphics acceleration is required on all three platforms.** If Spool cannot start a supported GPU, it stops and asks you to check your graphics driver. See the [desktop test results](Spool2/WINDOWS-MILESTONES.md).
+
+[Linux templates](Spool2/verification/screens/linux-templates.png) · [Windows Home](Spool2/verification/screens/windows-home.png) · [Windows editor](Spool2/verification/screens/windows-editor.png) · [Choose paper](Spool2/verification/screens/new-label.png)
 
 ![Desktop editor with the resistor label and its text properties](Spool2/verification/screens/windows-editor.png)
 
@@ -35,15 +37,15 @@ Windows and Linux bring back the 1.14.1 desktop workspace in Moi. Browse collect
 
 ## Install and update
 
-Back up important projects before upgrading. [Release notes and checksums](https://github.com/EmotionChipMissing/Spool/releases/tag/v2.0.1)
+Back up important projects before upgrading. [Release notes and checksums](https://github.com/EmotionChipMissing/Spool/releases/tag/v2.0.2)
 
 **Android 8+ · ARM64** — Open the signed `SpoolMoi.apk` or check for updates inside the official 1.14.1 app. Install over it without uninstalling. The 2.0 app reads your library, draft, images, fonts, history and calibration. The development preview has a different app ID. Export preview projects and import copies if needed.
 
-**Windows x64** — Already using Spool 1.x? Close other copies, open **Updates → Check now** and accept [1.14.3 for Windows](https://github.com/EmotionChipMissing/Spool/releases/tag/v1.14.3-windows). Choose **Install and restart**. The update opens Spool 2.0.1 automatically and copies your library locally, including templates, images, custom fonts and your draft. Keep using the same shortcut. [How migration and recovery work](windows/README.md#upgrade-to-spool-2)
+**Windows x64** — Already using Spool 1.x? Close other copies, open **Updates → Check now** and accept [1.14.4 for Windows](https://github.com/EmotionChipMissing/Spool/releases/tag/v1.14.4-windows). Choose **Install and restart**. The update opens Spool 2.0.2 automatically and copies your library locally, including templates, images, custom fonts and your draft. Keep using the same shortcut. [How migration and recovery work](windows/README.md#upgrade-to-spool-2)
 
-If you already use Spool 2, open **Updates** in the sidebar and install 2.0.1. For a fresh install, extract the full 2.0 ZIP into a writable folder and run `next.exe`. Windows may show an unknown publisher warning for the self-signed EmotionChipMissing certificate. No trust-store changes are required.
+If you already use Spool 2, open **Updates** in the sidebar and install 2.0.2. For a fresh install, extract [Spool-Windows-x64.zip](https://github.com/EmotionChipMissing/Spool/releases/latest/download/Spool-Windows-x64.zip) into a writable folder and run `Spool.exe`. The separate `-signed.zip` asset carries the same signed executable under its older name for existing automatic updaters. Windows may show an unknown publisher warning for the self-signed EmotionChipMissing certificate. No trust-store changes are required.
 
-**Linux x64** — Extract the archive, keep its files together and run `./next`. Built on Ubuntu 24.04. See [desktop dependencies](Spool2/README.md#install-spool).
+**Linux x64** — Extract the archive, keep its files together and run `./Spool`. To add the Spool icon to your applications menu, run `./install-desktop.sh` after moving the folder to its permanent location. Built on Ubuntu 24.04. See [desktop dependencies](Spool2/README.md#install-spool).
 
 ## Design and print
 

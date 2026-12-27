@@ -616,7 +616,7 @@
       [(manual) (tr s "Remaining space")] [(recover) (tr s "Recover first label")] [else "Spool"]))
   (defn details [s w] (if (workshop? s.panel) (workshop-sheet s w) (basic-details s w)))
   (defn panel-name [s] (if (workshop? s.panel) (workshop-name s) (basic-panel-name s)))
-  (defn drawer [s full w h bottom]
+  (defn drawer [s full w h bottom desktop]
     (let* [inner (- w 36) busy (not (equal? "" s.op))
         stock (memq s.panel '(create resize stock))
         keyboard (canvas/insets :keyboard) typing (> keyboard.bottom 0)
@@ -635,9 +635,9 @@
         (row-stack :sheet (+ height bottom) (list
             (view/at 0 0 full (+ height bottom)
               (paint :surface (+ height bottom) (fn [w h]
-                  (rect 0 0 w h 22 (if (desktop?) (card s) (bg s)))
-                  (unless (desktop?) (rect 0 26 w (max 0 (- h 25)) 0 (bg s)))
-                  (if (desktop?) (rect 0 62 w 1 0 (edge s)) (rect (- (* .5 w) 18) 8 36 4 2 (if s.night #x575364 #xdcd9e5))))))
+                  (rect 0 0 w h (if desktop 22 26) (if desktop (card s) (bg s)))
+                  (unless desktop (rect 0 26 w (max 0 (- h 25)) 0 (bg s)))
+                  (if desktop (rect 0 62 w 1 0 (edge s)) (rect (- (* .5 w) 18) 8 36 4 2 (if s.night #x575364 #xdcd9e5))))))
             (view/at (* .5 (- full w)) 0 w height
               (row-stack s.panel height (list
                   (view/at (if s.fa 68 18) 12 (- inner 50) 50 (paint :name 50

@@ -96,12 +96,14 @@
   (on :stage [kind x y dx dy k]
     => (if s.ink-mode (pen-event s kind x y dx dy) (gesture-result s kind x y dx dy k)))
   (on :start []
-    => (begin
+    => (if (not (canvas/accelerated?))
+         (begin (moi/log-line "Spool requires a hardware GPU.") (moi/request-quit!) s)
+         (begin
         ;; Reserve the single shared roll texture for this app session.
         ;; Automatic caching is the fallback on a renderer without a reservation.
         (size-desktop!)
-         (canvas/retain-image! "roll.png")
-         (moi/with-effects (update-start (document-resume (restore))) (moi/after :picker .1) (moi/after :enter .04) (moi/after :check-updates 1.4))))
+           (canvas/retain-image! "roll.png")
+           (moi/with-effects (update-start (document-resume (restore))) (moi/after :picker .1) (moi/after :enter .04) (moi/after :check-updates 1.4)))))
   (on :timer [:enter _]
     => (let [t (Studio-update s {.loaded #t})] (if (and t.unread (equal? t.notice "")) (update t '(clear)) t)))
   (on :timer [:clear _]

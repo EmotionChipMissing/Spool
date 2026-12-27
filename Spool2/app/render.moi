@@ -53,6 +53,15 @@
                 (else => c)))) (string->list str)))))
   ;; Keep the shaped run intact, including joining forms, ligatures and embedded LTR numbers.
   ;; Rotate narrow slices of that same run around the baseline instead of separating the letters.
+  ;; Raise the rasterization resolution only on the interactive desktop
+  ;; canvas. Measure at document size to keep the printed positions exact.
+  (def editor-density (make-parameter 1))
+  (defn preview-label [x y size color text file weight]
+    (let [n (editor-density)]
+      (if (or (= n 1) (> (string-length text) 35))
+        (canvas/label x y size color text file weight)
+        (canvas/with ([translate x y] [scale (/ 1.0 n) (/ 1.0 n)])
+          (canvas/label 0 0 (* size n) color text file weight)))))
   (defn bend-run [text width height r turn factor size color face weight]
     (let* [steps (limit (exact (ceiling (/ (* width factor) 4))) 1 144)
         dx (/ width steps) margin (/ .55 factor)]
@@ -60,7 +69,7 @@
         (let* [pos (* (+ i .5) dx) angle (* turn (/ (* factor (- pos (* .5 width))) r))]
           (canvas/with ([rotate angle] [translate 0 (* (- turn) r)] [scale factor factor]
               [clip-rounded (layout/bounds (* -.5 (+ dx margin)) (* -.55 height) (+ dx margin) (* 1.1 height)) 0])
-            (canvas/label (- pos) (* -.5 height) size color text face weight))))))
+            (preview-label (- pos) (* -.5 height) size color text face weight))))))
   (defn drawn-text [str w h face weight align color spacing layout direction arc]
     (unless (equal? str "")
       (let* [vertical (= layout 1) curved (>= layout 2)
@@ -86,7 +95,7 @@
                   (let* [pw (layout/width (cdr part)) angle (* turn (/ (* factor (+ pos (* .5 pw))) r))]
                     (canvas/with ([translate (* w .5) (* h .5)] [rotate angle] [translate 0 (* (- turn) r)]
                         [scale factor factor])
-                      (canvas/label (* -.5 pw) (* -.5 line-height) size color (car part) face weight))
+                      (preview-label (* -.5 pw) (* -.5 line-height) size color (car part) face weight))
                     (set! pos (+ pos pw gap)))) (car measured))))
           (let [top (* .5 (- h (* k (length lines) line-height)))]
             (for-each (fn [row width]
@@ -94,7 +103,7 @@
                   (canvas/with ([translate pos top] [scale k k])
                     (let [dx 0]
                       (for-each (fn [part]
-                          (unless (equal? (car part) "") (canvas/label dx 0 size color (car part) face weight))
+                          (unless (equal? (car part) "") (preview-label dx 0 size color (car part) face weight))
                           (set! dx (+ dx gap (layout/width (cdr part))))) row)))
                   (set! top (+ top (* k line-height))))) measured widths))))))
   (defn caption [str w h color]
@@ -259,7 +268,9 @@
           (when (zero? (v (options a) 1))
             (draw (if (and drag (= i (v drag 0))) (v drag 1) a)))) (v doc 4))))
   (defn draw-document [doc drag] (visit-layers doc drag draw-layer))
-  (defn draw-editor [doc drag] (visit-layers doc drag preview-layer))
+  (defn draw-editor [doc drag & zoom]
+    (parameterize ([editor-density (if (and (pair? zoom) (> (car zoom) 1.3) (<= (canvas/display-scale) 1.5)) 2 1)])
+      (visit-layers doc drag preview-layer)))
   (defn small-text? [doc]
     (exists (fn [a]
         (and (equal? (v a 0) "text") (zero? (v (options a) 1)) (not (v a 12))

@@ -8,7 +8,7 @@
     moi/layout)
 
   ;; Keep notes in the installed app so they match the build even offline.
-  (def notes-version "2.0.1")
+  (def notes-version "2.0.2")
 
   (defn star [x y r]
     (canvas/translate x y (fn []

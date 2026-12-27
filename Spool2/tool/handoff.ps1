@@ -19,18 +19,24 @@ try {
     if($inputFile.Length -ne $meta.Size -or $actual -ne $meta.Sha256){throw 'checksum'}
     if('@@ACTION@@' -ne 'install'){exit 0}
     $app=Get-Process -Id @@PARENT@@
-    if($app.ProcessName -ne 'next'){throw 'unexpected application'}
+    if($app.ProcessName -notin 'Spool','next'){throw 'unexpected application'}
+    $entry=if($app.ProcessName -eq 'Spool'){'Spool.exe'}else{'next.exe'}
     $root=[IO.Path]::GetDirectoryName($app.Path)
     $staging=New-Item -ItemType Directory -Path (Join-Path $root ('.upgrade-'+[Guid]::NewGuid().ToString('N')))
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::ExtractToDirectory($path,$staging.FullName)
     $inputFile.Dispose()
-    foreach($part in 'app.boot','petite.boot','SDL3.dll','content','next.exe'){
+    # Keep the launcher's existing path for shortcuts and the 1.x migration helper.
+    # Each signed archive must contain exactly one permitted application executable.
+    $binary=@(Get-ChildItem -LiteralPath $staging.FullName -Filter '*.exe' -File -Force)
+    if($binary.Count -ne 1 -or $binary[0].Name -notin 'Spool.exe','next.exe'){throw 'unexpected executable'}
+    if($binary[0].Name -ne $entry){Rename-Item -LiteralPath $binary[0].FullName -NewName $entry}
+    foreach($part in 'app.boot','petite.boot','SDL3.dll','content',$entry){
         if(!(Test-Path -LiteralPath (Join-Path $staging.FullName $part))){throw 'missing runtime'}
     }
     $parts=Get-ChildItem -LiteralPath $staging.FullName -Force
     foreach($part in $parts){
-        if($part.Name -notmatch '^(content|next\.exe|[\w.-]+\.dll|app\.boot|petite\.boot|NOTICES\.txt)$'){throw 'unknown runtime file'}
+        if($part.Name -notmatch '^(content|Spool\.exe|next\.exe|[\w.-]+\.dll|app\.boot|petite\.boot|NOTICES\.txt)$'){throw 'unknown runtime file'}
     }
     $backup=New-Item -ItemType Directory -Path (Join-Path $root ('.previous-'+[Guid]::NewGuid().ToString('N')))
     $event=[Threading.EventWaitHandle]::OpenExisting('@@EVENT@@')
@@ -51,7 +57,7 @@ try {
             Move-Item -LiteralPath $part.FullName -Destination $root
             $new+=$part.Name
         }
-        Start-Process -FilePath (Join-Path $root 'next.exe') -WorkingDirectory $root -WindowStyle Hidden
+        Start-Process -FilePath (Join-Path $root $entry) -WorkingDirectory $root -WindowStyle Hidden
     } catch {
         foreach($file in $new){Move-Item -LiteralPath (Join-Path $root $file) -Destination $staging.FullName}
         foreach($file in $old){Move-Item -LiteralPath (Join-Path $backup.FullName $file) -Destination $root}

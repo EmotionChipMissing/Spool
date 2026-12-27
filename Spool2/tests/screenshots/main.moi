@@ -32,7 +32,7 @@
 (def fa-write (fold-left update fa '((quick "text") (input "مقاومت 10kΩ • کشوی ۱۲"))))
 (def fa-fonts (update fa-write '(fonts)))
 (def saved-options (update saved (list :menu (car saved.library))))
-(def nearby (Studio-update initial {.page :printer .devices '(#("Phomemo Q198" "00:00:00:00:00:01"))}))
+(def nearby (Studio-update initial {.page :printer .devices '(#("Phomemo Q198" "00:00:00:00:00:01" #t "M220"))}))
 (def paired (Studio-update initial {.page :printer .address "Printer" .printer-name "Phomemo M220"}))
 (def fa-series (Studio-update (update draft-list '(apply-series)) {.fa #t}))
 (def meva (fold-left update initial '((printer) (profile "TP-P300"))))
@@ -355,3 +355,15 @@
         (expect (< (layout/x (bounds-for tree :snap-left)) (layout/x (bounds-for tree :snap-right))) => #t)
         (expect (shot/tap! tree :snap-left) => '(align-layer snap-left))))
     '(#f #t)))
+
+;; Use desktop logical sizes on the desktop host. Keep phone comparisons
+;; above on the compact route, including the original bottom sheet shape.
+(test "Desktop navigation, editor and batch preview"
+  (let* [resistor (update initial (list :open (list-ref starters 50)))
+      selected (update resistor '(pick 5))
+      proof (fold-left update resistor '((preview) (series) (series-text "1k,10k") (apply-series)))]
+    (capture "desktop-home" initial 1280 874)
+    (capture "desktop-editor" selected 1280 874)
+    (capture "desktop-batch" proof 1280 874)
+    (capture "desktop-fa" (Studio-update initial {.fa #t .night #t}) 1280 874)
+    (capture "desktop-small" selected 930 665)))

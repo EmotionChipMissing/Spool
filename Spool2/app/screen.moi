@@ -27,7 +27,9 @@
     (when (and live (not (view/reduced-motion? (v live 0))))
       (guard (e [else (moi/log-line (with-output-to-string (fn [] (display-condition e)))) (set! previous #f)])
         (let* [tree (v live 0) w (v live 1) h (v live 2)
-            scale 1.0
+            ;; Keep a margin for the glyphs and icons in the ordinary cache.
+            ;; Maximized desktops can exceed the canvas export limit.
+            scale (if (desktop?) (min 1.0 (sqrt (/ 1320000.0 (max 1 (* w h))))) 1.0)
             bitmap (canvas/render-to-bitmap (exact (ceiling (* scale w))) (exact (ceiling (* scale h)))
               (fn [] (canvas/scale scale scale (fn []
                     (view/draw-frame! tree (layout/bounds 0 0 w h) 0.0)))))]
@@ -108,7 +110,7 @@
                 ((if desktop controls/dialog controls/bottom-sheet) :modal
                   (controls/dialog :desktop-preview
                     (row-stack :page-base height (list
-                        (view/at 0 0 width height (paint :base height (fn [w h] (rect 0 0 w h 0 (if desktop (base s) (bg s))))))
+                        (view/at 0 0 width height (paint :base height (fn [w h] (when desktop (start-gallery-frame! w h s.page)) (rect 0 0 w h 0 (if desktop (base s) (bg s))))))
                         (view/at x top w ph (view/enter-from 0 14 (motion/tween .22 :ease-out) main))
                         (and nav (view/at 0 (+ top ph) width (+ 72 bottom)
                             (paint :navigation (+ 72 bottom) (fn [w h] (rect 0 0 w h 0 (surface s))))))
@@ -117,8 +119,8 @@
                     (if desktop
                       (if (desktop-form? s.panel) (desktop-form s (form-width s.panel) (- h 40))
                         (let [dw (min (- w 60) (case s.panel [(fonts symbols art) 680] [(write save) 460] [else 520]))]
-                          (drawer s dw dw (- h 50) 0)))
-                      (drawer s width (min 580 w) (max 1 (- h 8)) bottom)))
+                          (drawer s dw dw (- h 50) 0 #t)))
+                      (drawer s width (min 580 w) (max 1 (- h 8)) bottom #f)))
                   '(back))
                 (and (eq? s.panel :news) (news-dialog s w h))
                 '(back)))

@@ -8,12 +8,13 @@
     filters filter-menu heading line gap
     controls element pager page-frame animated
     paper bar-label mini-btn small hstack
-    font hero-picture start-title start-text scroll-inset
-    fitted-size)
+    start-type-frame! font hero-picture start-title start-text
+    scroll-inset fitted-size)
   (import
     (open app/geometry)
     (open app/render)
     moi/text
+    moi/system
     moi/view
     moi/canvas
     moi/layout
@@ -53,6 +54,32 @@
       (if (memq name icons/names) (icons/draw name x y size fill)
         (canvas/svg (string-append "icons/" (symbol->string name) ".svg")
           (layout/bounds (- x (* size .5)) (- y (* size .5)) size size) fill))))
+  (def smooth-ui? (memq (system/platform) '(windows linux)))
+  ;; On Linux some font backends keep a separate glyph texture per ink.
+  ;; Prepare at most three of the other theme's labels per displayed frame.
+  ;; A bounded list avoids repeatedly drawing them while the user scrolls.
+  (def warm-linux? (eq? (system/platform) :linux))
+  (def ready '())
+  (def budget 0)
+  (def warm-page #f)
+  (defn start-type-frame! [page]
+    (when warm-linux?
+      (unless (eq? page warm-page) (set! ready '()) (set! warm-page page))
+      (set! budget 3)))
+  (defn prime-type [px fill text file weight]
+    (when (and warm-linux? (> budget 0) (< (string-length text) 72))
+      (let [other (case fill
+            [(#x201c2b) #xfaf8ff] [(#xfaf8ff) #x201c2b]
+            [(#x6b687e) #xb7b2c8] [(#xb7b2c8) #x6b687e]
+            [(#x6144c4) #xc6b5ff] [(#xc6b5ff) #x6144c4] [else #f])]
+        (when other
+          (let [key (list px (min fill other) text file weight)]
+            (unless (member key ready)
+              (set! budget (- budget 1))
+              (when (>= (length ready) 128) (set! ready (list-head ready 96)))
+              (set! ready (cons key ready))
+              (canvas/with ([clip (layout/bounds 0 0 0 0)])
+                (canvas/label 0 0 px other text file weight))))))))
   (defn glyph [x y str px fill weight align width]
     (let* [arabic (persian? str) rtl (or (eq? align :right) (and (eq? align :auto) arabic (eq? :rtl (text/text-direction str)))) file (if arabic "fonts/Vazirmatn.ttf" font)
         text (if width (canvas/fit-text str px file (max 1 width) weight) str)
@@ -61,7 +88,15 @@
           (when (eq? align :center) => (- x (* .5 (layout/width b))))
           (when (and rtl width) => (+ x (max 0 (- width (layout/width b)))))
           (else => x))]
-      (canvas/label start (- y (* .5 (layout/height b))) px fill text file weight)))
+      (let [top (- y (* .5 (layout/height b)))]
+        ;; Sample the UI face at twice the nominal em on low-density desktop
+        ;; displays. Retain the logical measurements and snap only the origin.
+        (if (and smooth-ui? (canvas/accelerated?) (<= (canvas/display-scale) 1.25))
+          (canvas/with ([translate (round start) (round top)] [scale .5 .5])
+            (prime-type (* 2 px) fill text file weight)
+            (canvas/label 0 0 (* 2 px) fill text file weight))
+          (begin (when smooth-ui? (prime-type px fill text file weight))
+            (canvas/label start top px fill text file weight))))))
   (defn txt [x y str px fill width] (glyph x y str px fill :medium :auto width))
   (defn title [x y str px fill width] (glyph x y str px fill :bold :auto width))
   (defn center [x y str px fill width] (glyph x y str px fill :bold :center width))
@@ -280,7 +315,7 @@
                       (begin
                         (skin s doc w dh r)
                         (when editing (rulers s w dh k))
-                        (draw-editor doc (and editing s.drag))
+                        (draw-editor doc (and editing s.drag) (if (and editing smooth-ui?) k 1))
                         (when (and editing s.ink-mode)
                           (draw-ink-path (reverse s.ink-path) w dh (v s.tool-values 0) 0)))))
                   (when editing (focus-layer s w dh k (view/root-animation tree :guide-progress))))))))]

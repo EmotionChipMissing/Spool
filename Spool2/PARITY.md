@@ -2,6 +2,10 @@
 
 The baseline is the public [Spool 1.14.1 source](https://github.com/EmotionChipMissing/Spool/tree/v1.14.1) and the union of the [Android guide](https://github.com/EmotionChipMissing/Spool/blob/v1.14.1/GUIDE.md) and [Windows guide](https://github.com/EmotionChipMissing/Spool/blob/v1.14.1/windows/README.md). Test builds use a separate ID. The stable Android flavor keeps the 1.x app ID. Windows 2.x runs alongside the older desktop app.
 
+## 2.0.2 desktop quality
+
+See [Windows and Linux milestones](WINDOWS-MILESTONES.md) for timings, verification and constraints. Both builds keep the shared Moi editor and the same store. Only the previews use the new filtered samples. The GPU hosts simulated 145 proofs, 22 codes, 9 profiles, 44 fonts, 144 symbols, 13 batch packets, embedded images and tools. Nidec output matched the 12,816-byte fixture for all eight paper finishes. The Android package keeps the stable signing identity, application ID and version code 27. Printing remains simulated.
+
 ## 2.0.1 desktop restoration
 
 The 1.14.1 Windows workspace is the visual reference for the Windows and Linux builds. Both use the shared Moi document, rasterizer, transport and 2.x data store. The desktop layout starts at 740 × 420 logical pixels. Compact windows and Android use the existing touch layout. Font rendering and some dialogs differ from the original WebView controls.
