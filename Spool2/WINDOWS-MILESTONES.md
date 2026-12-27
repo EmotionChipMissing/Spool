@@ -6,7 +6,7 @@ Spool 1.14.1 is the visual reference. Keep 2.x data, project files and printer b
 | --- | --- | --- |
 | 1. Animation and scrolling | Measure Home and Templates at the same window size before and after the change. Check page transitions, search and scrolling. | Repeat in the Linux build. Identify the actual renderer in each run. |
 | 2. Anti-aliasing | Check text, images, icons, rounded edges and label previews in both languages. Preserve the printer raster. | Inspect the same pages and verify the fallback when image shaders are unavailable. |
-| 3. Theme wave | Test light to dark, dark to light and repeated taps on Home and Templates. Check the first frame and time between frames. | Repeat on Linux. Check both software rendering and GPU rendering where available. |
+| 3. Theme wave | Test light to dark, dark to light and repeated taps on Home and Templates. Check the first frame and time between frames. | Repeat on Linux with a hardware GPU. Verify that startup stops when only software rendering is available. |
 | 4. Executable name | Ship `Spool.exe`, check the process name and both old and new update paths. | Ship `./Spool` and check its actual process and window identity. |
 | 5. Spool icon | Check the original artwork in the executable, Windows shell and live window. | Check the original artwork in the launcher and the live window. Check class and application name. |
 
@@ -17,7 +17,7 @@ Spool 1.14.1 is the visual reference. Keep 2.x data, project files and printer b
 | 1 | Tested the desktop workspace with a 1392 × 900 client. The wheel moved the list, the header stayed fixed and the desktop editor opened. Search has automated coverage. Synthetic typing in a background Windows window did not reliably focus the field. | Scrolled the 145-template collection, searched for Resistor and opened it in the editor on Ubuntu 24.04 under WSL. Checked the scrollbar gutter and Persian layout. |
 | 2 | Supersampled UI text on low-density screens, enlarged editor text and filtered template and banner images. Checked English and Persian. | Checked English and Persian text and the filtered cards, including the dense gallery. Hardware OpenGL uses the smaller prefiltered previews. |
 | 3 | Both directions passed. Typical frame interval on Templates fell from 34.6–43.3 ms to 6.9 ms. The first new-theme draw took 17–18 ms. | Both directions passed, including repeated toggles. Preparing the alternate text inks as each page loads cut the first Templates switch from 160–169 ms to 22 ms. Typical interval during the wave was 16.7 ms. |
-| 4 | The signed ZIP contains a single `Spool.exe`. Checked the process name and signed manifest. Ran the new staging code with each combination of legacy and current names, including rejection of an ambiguous two-executable archive. | Launched `Spool` from the tarball and from the installed desktop entry. Verified the process, window name and class. No `next` binary in the archive. |
+| 4 | The direct ZIP contains a single `Spool.exe`. Verified the process name, signature and updater manifest. Ran the new staging code with each combination of legacy and current names, including rejection of an ambiguous two-executable archive. | Launched `Spool` from the tarball and from the installed desktop entry. Verified the process, window name and class. No `next` binary in the archive. |
 | 5 | The 16 and 32 pixel icons extracted via the shell matched the original ICO. The live window inherited matching large and small class icons. Previously pinned shortcuts were not changed. | Validated the optional per-user desktop entry, checked its icon bytes against the original PNG and confirmed a 512 × 512 X11 window icon and WM_CLASS Spool. |
 
 ### Required hardware rendering
@@ -31,4 +31,10 @@ Spool 1.14.1 is the visual reference. Keep 2.x data, project files and printer b
 
 ### Distribution
 
-The 2.0.1 Windows updater expects `next.exe`. New installations use `Spool-Windows-x64.zip` with `Spool.exe`. The separately signed update manifest covers `Spool-Windows-x64-signed.zip`, which contains the same signed binary as `next.exe`. The updater preserves the existing launch path for shortcuts. The 1.14.4 migration package uses the new name.
+The 2.0.0 and 2.0.1 Windows updaters expect `next.exe`. New installations use `Spool-Windows-x64.zip` with `Spool.exe`. The separately signed update manifest covers `Spool-Windows-x64-signed.zip`, which contains the same signed binary as `next.exe`. The updater preserves the existing launch path for shortcuts. The 1.14.4 migration package uses the new name.
+
+### Published package checks
+
+- Re-downloaded all eight [2.0.2 release files](https://github.com/EmotionChipMissing/Spool/releases/tag/v2.0.2) and matched each to its local SHA-256 digest. The Android package retains the 2.0.1 signing identity.
+- Ran the 107 tests from the public source ZIP. An additional check using the GitHub release feed selected 2.0.2 on Windows and Android and offered no repeat update. Both earlier Windows 2.x verifiers accepted the compatibility ZIP.
+- Tested the [Windows 1.14.4 upgrade](https://github.com/EmotionChipMissing/Spool/releases/tag/v1.14.4-windows) with an isolated 1.14.1 updater. It downloaded the signed package, restarted and transferred both test records. Every installed runtime file matched the direct Windows download. A separate migration test covered all 145 templates.
