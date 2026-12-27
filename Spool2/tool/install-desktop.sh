@@ -18,6 +18,15 @@ apps="$data/applications"
 icons="$data/icons/hicolor/512x512/apps"
 mkdir -p "$apps" "$icons"
 install -m 644 "$dir/content/Spool.png" "$icons/Spool.png"
+for image in "$dir"/content/launcher/*.png; do
+    [ -f "$image" ] || continue
+    size=${image##*/}
+    size=${size%.png}
+    case "$size" in *[!0-9]*|'') continue ;; esac
+    target="$data/icons/hicolor/${size}x${size}/apps"
+    mkdir -p "$target"
+    install -m 644 "$image" "$target/Spool.png"
+done
 entry=$(mktemp "$apps/Spool.XXXXXXXX")
 trap 'rm -f -- "$entry"' EXIT
 cat > "$entry" <<EOF

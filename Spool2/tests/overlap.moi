@@ -1,0 +1,78 @@
+(import
+  (open moi/test)
+  (open app/model)
+  (open app/geometry)
+  (open app/generators))
+(defn make-example []
+  (let* [art (vector
+        (stock-item "shape" "Circle" 36 36 328 328)
+        (change (stock-item "text" "24 V" 72 110 256 115) 7 #t)
+        (change (stock-item "text" "DC" 145 236 110 56) 8 #t)) doc (change (mk '#(50 50 #f)) 4 art)]
+    (Studio-update initial {.doc doc .page :editor .loaded #t .pick 0})))
+(def sample (make-example))
+(defn shift [s x y] (desktop-gesture s :drag-end x y 14 12 1))
+(test "Desktop overlap lets a click reach text and a drag keep the circle"
+  (let* [top (desktop-gesture sample :tap 202 156 0 0 1)
+      t (shift sample 202 156) old (gesture-result sample :drag-end 202 156 14 12 1)
+      restore (update t '(undo)) redo (update restore '(redo))]
+    (expect sample.pick => 0)
+    (expect top.pick => 1)
+    (expect t.pick => 0)
+    (expect old.pick => 1)
+    (expect (v (current t) 2) => 50)
+    (expect (v (v t.doc 4) 1) => (current top))
+    (expect restore.doc => sample.doc)
+    (expect redo.doc => t.doc)
+    (expect (length t.past) => 1)))
+(test "Desktop overlap honors a selection from the canvas or panel, then deselects on blank"
+  (let* [from-panel (update sample '(pick 1))
+      from-stage (desktop-gesture sample :tap 200 170 0 0 1)
+      other (shift from-panel 201 262)
+      back (desktop-gesture from-panel :tap 100 80 0 0 1)
+      blank (desktop-gesture other :tap 2 3 0 0 1)]
+    (expect (current (shift from-panel 197 160)) => (current (shift from-stage 197 160)))
+    (expect other.pick => 2)
+    (expect blank.pick => -1)
+    (expect (current (shift blank 3 4)) => #f)
+    (expect (current (shift back 200 170)) => (current (shift sample 200 170)))))
+(test "Desktop overlap keeps the captured item when crossing another item, then cancels or commits once"
+  (let* [s (update sample '(pick 1))
+      moving (desktop-gesture s :drag 200 255 -7 -12 1)
+      next (desktop-gesture moving :drag 201 165 -9 -82 1)
+      done (desktop-gesture next :drag-end 201 165 -9 -82 1)
+      stop (desktop-gesture next :cancel 0 0 0 0 1)]
+    (expect (v moving.drag 0) => 2)
+    (expect (v next.drag 0) => 2)
+    (expect done.pick => 2)
+    (expect (length done.past) => 1)
+    (expect stop.drag => #f)
+    (expect stop.pick => 1)
+    (expect stop.doc => s.doc)
+    (expect stop.past => '())))
+(test "Desktop overlap protects the resize handle and scales it with zoom"
+  (let* [s (update sample '(pick 1))
+      moved (desktop-gesture s :drag 328 225 12 10 2)
+      t (desktop-gesture moved :drag-end 125 122 22 17 2)]
+    (expect t.pick => 1)
+    (expect (v (current t) 2) => 72)
+    (expect (v (current t) 4) => 278)
+    (expect (v (current t) 5) => 132)))
+(test "Alt cycles top to bottom around the pointer and skips locked and hidden layers"
+  (let* [s (Studio-update sample {.ignore-snap #t .pick -1})
+      cycle (fn [t] (desktop-gesture t :tap 209 160 0 0 1))
+      one (cycle s) two (cycle one) three (cycle two)
+      locked (toggle-layer-flag s 1 0) hidden (toggle-layer-flag s 0 1)]
+    (expect (list one.pick two.pick three.pick) => '(1 0 1))
+    (expect (current (cycle locked)) => (current sample))
+    (expect (current (cycle hidden)) => (current one))
+    (expect (v (current (shift hidden 210 160)) 1) => "24 V")
+    (expect (v (current (shift locked 210 160)) 1) => "Circle")))
+(test "Click again still edits, but Alt with one match only selects"
+  (let* [top (desktop-gesture sample :tap 202 156 0 0 1)
+      edit (desktop-gesture top :tap 202 156 0 0 1)
+      locked (toggle-layer-flag sample 0 0)
+      only (Studio-update locked {.pick 1 .ignore-snap #t})
+      cycle (desktop-gesture only :tap 202 156 0 0 1)]
+    (expect edit.panel => :write)
+    (expect cycle.pick => 1)
+    (expect cycle.panel => #f)))

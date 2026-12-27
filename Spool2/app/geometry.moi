@@ -3,7 +3,7 @@
     options set-option at-index split-lines split-by
     find-layer move-layer stage-box ruler-step edit-drawing
     equal-gaps gesture-result distribute apply-options edit-option
-    toggle-layer-flag calibration-key correction)
+    toggle-layer-flag calibration-key correction desktop-gesture handle-radius)
   (import (open app/model))
   (def defaults '#(0 0 0 0 0 3 3 3 0 0 0 100 100 "" 0 0 0 0 180))
   (defn options [a] (if (> (vector-length a) 14) (v a 14) defaults))
@@ -57,15 +57,25 @@
     (let* [w (* 8 (v d 1)) h (* 8 (v d 2))
         k (max .001 (* zoom (min (/ (- width (* margin 2)) w) (/ (- height (* margin 2)) h))))]
       (vector (* .5 (- width (* k w))) (* .5 (- height (* k h))) k w h)))
+  (defn contains-point? [a x y tolerance]
+    (and a (not (fixed? a))
+      (<= (- (v a 2) tolerance) x (+ (v a 2) (v a 4) tolerance))
+      (<= (- (v a 3) tolerance) y (+ (v a 3) (v a 5) tolerance))))
+  (defn hit-below [items start x y tolerance]
+    (let loop [i (- start 1)]
+      (cond
+        (when (< i 0) => -1)
+        (when (contains-point? (v items i) x y tolerance) => i)
+        (else => (loop (- i 1))))))
   (defn find-layer [d x y tolerance]
     (let [items (v d 4)]
-      (let loop [i (- (vector-length items) 1)]
-        (if (< i 0) -1
-          (let [a (v items i)]
-            (if (and (not (fixed? a))
-                (<= (- (v a 2) tolerance) x (+ (v a 2) (v a 4) tolerance))
-                (<= (- (v a 3) tolerance) y (+ (v a 3) (v a 5) tolerance)))
-              i (loop (- i 1))))))))
+      (hit-below items (vector-length items) x y tolerance)))
+  (defn cycle-layer [s x y tolerance]
+    ;; Start at the top when the pointer is outside the selection or
+    ;; there is nothing else below it at this point.
+    (let [below (and (contains-point? (current s) x y tolerance)
+          (hit-below (v s.doc 4) s.pick x y tolerance))]
+      (if (and below (>= below 0)) below (find-layer s.doc x y tolerance))))
   (defn snap [start span total others axis threshold]
     (let [best (+ 1 threshold) offset 0 guide #f]
       (for-each (fn [target]
@@ -110,25 +120,46 @@
           moved (change bounds 2 (position 2 horizontal) 3 (position 3 vertical))]
         (vector i moved (v x 1) (v y 1)
           (and (>= tol 0) (equal-gaps moved others 2 1/2))
-          (and (>= tol 0) (equal-gaps moved others 3 1/2))))))
-  (defn gesture-result [s kind x y dx dy k]
-    (let* [a (current s) corner (and a (not (fixed? a))
-          (< (* k (abs (- x (v a 2) (v a 4)))) 17)
-          (< (* k (abs (- y (v a 3) (v a 5)))) 17))
-        i (if corner s.pick (find-layer s.doc x y (/ 3 k)))]
+          (and (>= tol 0) (equal-gaps moved others 3 1/2)) resize))))
+  (def handle-radius 11)
+  (defn on-handle? [a x y k radius]
+    (and a (not (fixed? a))
+      (< (* k (abs (- x (v a 2) (v a 4)))) radius)
+      (< (* k (abs (- y (v a 3) (v a 5)))) radius)))
+  ;; x and y are the press point. Movement always uses the original document
+  ;; and total displacement. Only release writes to undo history.
+  (defn resolve-gesture [s kind x y dx dy k mouse]
+    (let* [a (current s) active (and mouse s.drag)
+        handle (if active (v active 6) (on-handle? a x y k (if mouse handle-radius 17)))
+        tol (/ 3 k)]
       (cond
         (when (eq? kind :cancel) => (Studio-update s {.drag #f}))
         (when (memq kind '(tap long-press)) =>
-          (let [next (Studio-update s {.pick i .drag #f})]
-            (if (and (>= i 0) (or (eq? kind :long-press) (and (= i s.pick) (editable? (current next)))))
+          (let* [cycle (and mouse s.ignore-snap)
+              i (cond
+                (when cycle => (cycle-layer s x y tol))
+                (when handle => s.pick)
+                (else => (find-layer s.doc x y tol)))
+              next (Studio-update s {.pick i .drag #f})]
+            (if (and (>= i 0) (not cycle) (not (and mouse handle))
+                (or (eq? kind :long-press) (and (= i s.pick) (editable? (current next)))))
               (update next '(edit)) next)))
-        (when (< i 0) => (Studio-update s {.drag #f}))
         (else =>
-          (let [result (move-layer s i dx dy corner (/ 5 k))]
-            (if (eq? kind :drag-end)
-              (let [next (Studio-update s {.drag #f .pick i})]
-                (if (equal? (current next) (v result 1)) next (apply-options next (v result 1))))
-              (Studio-update s {.drag result})))))))
+          (let [i (cond
+                (when active => (v active 0))
+                (when (or handle (and mouse (contains-point? a x y 0))) => s.pick)
+                (else => (find-layer s.doc x y tol)))]
+            (if (or (< i 0) (>= i (vector-length (v s.doc 4))) (fixed? (v (v s.doc 4) i)))
+              (Studio-update s {.drag #f})
+              (let [result (move-layer s i dx dy handle (if mouse tol (/ 5 k)))]
+                (if (eq? kind :drag-end)
+                  (let [next (Studio-update s {.drag #f .pick i})]
+                    (if (equal? (current next) (v result 1)) next (apply-options next (v result 1))))
+                  (Studio-update s {.drag result})))))))))
+  (defn desktop-gesture [s kind x y dx dy k]
+    (resolve-gesture s kind x y dx dy k #t))
+  (defn gesture-result [s kind x y dx dy k]
+    (resolve-gesture s kind x y dx dy k #f))
   (defn distribute [s axis]
     (let* [ls (v s.doc 4)
         ids (sort (fn [i j] (< (v (v ls i) axis) (v (v ls j) axis)))

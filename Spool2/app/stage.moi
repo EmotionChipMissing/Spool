@@ -1,0 +1,66 @@
+(library (app stage)
+  (export track-stage-press! stage-event preview-motion stage-cursors past-threshold?)
+  (import
+    (open app/model)
+    (open app/geometry)
+    moi/view
+    moi/layout)
+
+  ;; Moi 2.12 reports a drag after eight logical units. Sample the mouse
+  ;; synchronously so even a short press and release between paints works.
+  ;; The callback never overrides the platform cursor.
+  (def live #f)
+  (def origin #f)
+  (def crossed #f)
+  (defn past-threshold? [dx dy] (>= (+ (* dx dx) (* dy dy)) 16))
+  (defn track-stage-press! [shape pressed motion]
+    (let* [node (and pressed live (view/pressed live))
+        p (and node (eq? (view/node-key node) :label) (view/local-pointer live node))]
+      (cond
+        (when (not p) => (set! origin #f) (set! crossed #f))
+        (when (not origin) => (set! origin p))
+        (when (past-threshold? (- (car p) (car origin)) (- (cadr p) (cadr origin)))
+          => (set! crossed #t))))
+    #f)
+
+  ;; Keep pointer offsets in logical units until after the threshold test.
+  (defn stage-event [mouse frame e]
+    (let [kind (car e)]
+      (cond
+        (when (eq? kind :cancel) => '(stage cancel 0 0 0 0 1))
+        (when (not frame) => #f)
+        (else =>
+          (let* [box (v frame 0) f (v frame 1) k (v f 2)
+              x (- (cadr e) (layout/x box)) y (- (caddr e) (layout/y box))
+              short (and mouse origin (memq kind '(tap long-press)))
+              dx (if short (- x (car origin)) (if (pair? (cdddr e)) (list-ref e 3) 0))
+              dy (if short (- y (cadr origin)) (if (pair? (cdddr e)) (list-ref e 4) 0))
+              action (if (and short (or crossed (past-threshold? dx dy))) :drag-end kind)]
+            (list :stage action (/ (- x dx (v f 0)) k) (/ (- y dy (v f 1)) k)
+              (/ dx k) (/ dy k) k))))))
+
+  ;; Draw the 4–8 unit portion of a drag without persisting an edit. On
+  ;; longer drags Moi delivers the full displacement from the same press.
+  (defn preview-motion [s tree node f]
+    (set! live tree)
+    (let [p (and origin crossed (not s.drag) (view/local-pointer tree node)) k (v f 2)]
+      (if p
+        (desktop-gesture s :drag (/ (- (car origin) (v f 0)) k) (/ (- (cadr origin) (v f 1)) k)
+          (/ (- (car p) (car origin)) k) (/ (- (cadr p) (cadr origin)) k) k)
+        s)))
+
+  ;; Cursor-only spacers follow the selection, without stealing pointer
+  ;; capture from the label. Clip zoomed bounds to the editor viewport.
+  (defn stage-cursors [s surface f width height]
+    (let* [a (current s) k (v f 2) r handle-radius
+        active (if (and s.drag (not (v s.drag 6))) (view/pointer-style :grab surface) surface)
+        zones (if (and a (not (fixed? a)) (not s.drag))
+          (let [x (+ (v f 0) (* k (v a 2))) y (+ (v f 1) (* k (v a 3)))
+              w (* k (v a 4)) h (* k (v a 5))]
+            (list (view/at x y w h (view/pointer-style :grab (view/spacer :move-layer)))
+              (view/at (- (+ x w) r) (- (+ y h) r) (* 2 r) (* 2 r)
+                (view/pointer-style :pointer (view/spacer :resize-layer)))))
+          '())]
+      (view/clip-children (view/size #f height
+          (apply view/stack :layer-canvas :left :start
+            (cons (view/at 0 0 width height (view/track-pointer active)) zones)))))))

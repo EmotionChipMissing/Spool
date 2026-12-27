@@ -11,7 +11,7 @@
       "id": "studio.spool.moi"
     }
   },
-  "version": "2.0.3",
+  "version": "2.0.4",
   "dependencies": {
     "moi-bluetooth": {
       "version": "0.3.0",
@@ -123,6 +123,6 @@
   },
   "androidIcon": "icon.png",
   "renderer": "gpu",
-  "versionCode": 28,
+  "versionCode": 29,
   "androidNeverForLocation": true
 }

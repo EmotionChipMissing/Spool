@@ -30,7 +30,7 @@
           (view/at 18 0 w 50
             (hstack :top 7 (list
                 (view/size (if art (- w 70) w) 50
-                  (view/field :search (tr s "Find a symbol") s.symbol-search (fn [query] (list :symbol-search query))))
+                  (search-field s :search (tr s "Find a symbol") s.symbol-search (fn [query] (list :symbol-search query))))
                 (and art (view/size 63 48 (mini-btn s :art (tr s "Art") '(panel art) #f))))))
           (view/at 18 55 w 46
             (filters s :groups w symbol-groups s.symbol-group :symbol-group :symbol-groups))

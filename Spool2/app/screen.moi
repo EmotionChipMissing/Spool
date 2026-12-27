@@ -63,8 +63,12 @@
                 fade (sin (* p 3.14159265)) tone (accent s)]
               (if previous (exterior (v previous 0) (v previous 1) width height cx cy r)
                 (canvas/opacity (* .18 fade) (fn [] (ball cx cy r tone))))
-              (canvas/opacity (* .38 fade)
-                (fn [] (canvas/arc cx cy (max .01 r) 0 6.2831853 (+ 2 (* 12 (- 1 p))) tone)))))))))
+              ;; One soft band and a narrow leading edge share the same
+              ;; radius. Fade both into the destination before it settles.
+              (canvas/opacity (* .16 fade)
+                (fn [] (canvas/arc cx cy (max .01 r) 0 6.2831853 (+ 7 (* 15 (- 1 p))) tone)))
+              (canvas/opacity (* .65 fade)
+                (fn [] (canvas/arc cx cy (max .01 r) 0 6.2831853 (+ 1.5 (* 3 (- 1 p))) tone)))))))))
   (defn screen [s viewport safe]
     (let* [width (layout/width viewport) height (layout/height viewport)
         keyboard (canvas/insets :keyboard)
@@ -100,9 +104,9 @@
       (view/with ([view/direction (if s.fa :rtl :ltr)]
           [view/themed (if desktop (desktop-controls s) (controls s))]
           [view/on-back (and (or s.panel (not (eq? s.page :home))) '(back))]
-          [view/animate :theme-progress (if s.night 1 0) (motion/tween .46 :ease-out)]
+          [view/animate :theme-progress (if s.night 1 0) (motion/tween .385 :ease-out)]
           [view/animate :guide-progress (if s.drag 1 0) (motion/tween .13 :ease-out)]
-          [view/animate :tab tab (motion/spring 4.4 .79)]
+          [view/animate :tab tab (motion/spring 4.1 .82)]
           [view/animate :intro (if s.loaded 1 0) (motion/spring 2.2 .69)])
         (row-stack :spool height (list
             (view/at 0 0 width height
@@ -110,8 +114,8 @@
                 ((if desktop controls/dialog controls/bottom-sheet) :modal
                   (controls/dialog :desktop-preview
                     (row-stack :page-base height (list
-                        (view/at 0 0 width height (paint :base height (fn [w h] (when desktop (start-gallery-frame! w h s.page)) (rect 0 0 w h 0 (if desktop (base s) (bg s))))))
-                        (view/at x top w ph (view/enter-from 0 14 (motion/tween .22 :ease-out) main))
+                        (view/at 0 0 width height (animated :base height (fn [tree node w h] (begin-feedback! tree) (when desktop (start-gallery-frame! tree s)) (rect 0 0 w h 0 (if desktop (base s) (bg s))))))
+                        (view/at x top w ph (view/enter-from 0 10 (motion/tween .2 :ease-out) main))
                         (and nav (view/at 0 (+ top ph) width (+ 72 bottom)
                             (paint :navigation (+ 72 bottom) (fn [w h] (rect 0 0 w h 0 (surface s))))))
                         (and nav (view/at x (+ top ph) w 72 (tabs s w))))) modal '(back))

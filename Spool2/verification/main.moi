@@ -1,4 +1,5 @@
 (import
+  app/feedback
   moi
   moi/canvas
   moi/view
@@ -69,7 +70,56 @@
   (for-each (fn [name] (check (stock-item "art" name 0 0 128 128))) ornaments)
   (check (change (stock-item "picture" "nidec" 0 0 128 128) 12 '#(69 60 198 83)))
   (moi/log-line "MASKS 144 symbols, 18 ornaments and Nidec preserve underlying ink"))
+;; Check preview coverage independently of the printer proofs.
+(defn check-coverage []
+  (defn verify [bytes channel name]
+    (let [soft 0 light 0 solid 0]
+      (do ([p channel (+ p 4)]) ((>= p (bytevector-length bytes)))
+        (let [a (bytevector-u8-ref bytes p)]
+          (cond
+            (when (< a 6) => (set! light (+ light 1)))
+            (when (> a 160) => (set! solid (+ solid 1)))
+            (else => (set! soft (+ soft 1))))))
+      (when (< (min soft light solid) 8)
+        (error 'coverage "Missing ink, transparent paper, or soft edges" name soft light solid))))
+  (for-each (fn [id]
+      (for-each (fn [folder]
+          (let* [name (format "~a/~a.png" folder id)
+              bitmap (imaging/decode (canvas/asset-bytes name) 2097152)]
+            (verify (canvas/bitmap-rgba bitmap) 3 name)))
+        '("tiles" "medium-tiles" "desktop-tiles"))) (iota (length starters)))
+  (for-each (fn [n]
+      (let [image (canvas/render-to-bitmap (* 2 n) n (fn []
+              (canvas/rectangle (layout/bounds 0 0 (* 2 n) n) #xffffff)
+              (canvas/svg "icons/spool-mark.svg" (layout/bounds 0 0 (* 2 n) n) 0)))]
+        (verify (canvas/bitmap-rgba image) 0 n))) '(16 24 30 48 90))
+  (moi/log-line "COVERAGE 435 thumbnails and 5 logo sizes OK"))
+;; A button requests frames during a press and a release, then sleeps.
+(defn check-feedback []
+  (let* [b (layout/bounds 0 0 140 52) tree (view/make-tree)
+      depth 0 high 0
+      control (view/paint-local [tree node w h] (view/button :control "Test" '(test))
+        (feedback/begin-feedback! tree)
+        (feedback/feedback tree node (view/interaction tree node)
+          (fn [hover pressed] (set! depth pressed) (set! high hover))))]
+    (defn draw [seconds]
+      (let [active #f]
+        (canvas/render-to-bitmap 140 52 (fn [] (set! active (view/draw-frame! tree b seconds))))
+        active))
+    (view/reconcile! tree control b)
+    (view/set-reduced-motion! tree #f)
+    (view/input! tree '(down 66 27 1.0))
+    (unless (and (draw 0.0) (> depth 0) (draw .04) (< depth 1) (draw .1) (= depth 1) (not (draw .2)))
+      (error 'feedback "press or idle failed" depth high))
+    (view/input! tree '(up 66 27 1.21))
+    (unless (and (draw 0.0) (draw .03) (< depth 1) (draw .25) (= depth 0) (not (draw .3)))
+      (error 'feedback "release or idle failed" depth high))
+    (view/set-reduced-motion! tree #t)
+    (view/input! tree '(down 66 27 1.7))
+    (when (draw 0.0) (error 'feedback "requested animation with reduced motion"))
+    (moi/log-line "FEEDBACK press release idle and reduced motion OK")))
 (defn check-all []
+  (check-feedback)
   (let [n 0 failed 0 scanned 0 root (files/open-root "SpoolNextTests")]
     (for-each (fn [d]
         (guard (e [else (set! failed (+ 1 failed))
@@ -112,6 +162,7 @@
     (guard (e [else (moi/log-line (with-output-to-string (fn [] (display-condition e))))
           (error 'transparency "Mask check failed")])
       (check-masks))
+    (check-coverage)
     (check-tools)
     (moi/log-line "PASS Spool renderer")))
 (defevent next [s event]

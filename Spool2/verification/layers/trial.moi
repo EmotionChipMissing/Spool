@@ -1,0 +1,117 @@
+(library (app trial)
+  (export trial-screen trial-event trial-start)
+  (import
+    moi/view
+    moi/layout
+    moi/canvas
+    moi/motion
+    (open app/model)
+    (open app/geometry)
+    (open app/generators)
+    (open app/desktheme)
+    (open app/style))
+
+  (defn make-example []
+    (let* [art (vector
+          (stock-item "shape" "Circle" 36 36 328 328)
+          (change (stock-item "text" "24 V" 72 110 256 115) 7 #t)
+          (change (stock-item "text" "DC" 145 236 110 56) 8 #t)) doc (change (mk '#(50 50 #f)) 4 art)]
+      (Studio-update initial {.doc doc .page :editor .loaded #t .pick 0})))
+  (def sample (make-example))
+
+  (def trial-start (vector sample #t))
+  (defn trial-event [state e]
+    (let [s (v state 0) preview (v state 1)]
+      (case (car e)
+        [(mode) (vector (Studio-update s {.drag #f}) (cadr e))]
+        [(reset) (vector (Studio-update sample {.ignore-snap s.ignore-snap}) preview)]
+        [(modifier) (vector (Studio-update s {.ignore-snap (cadr e)}) preview)]
+        [(stage)
+          (let [t (apply (if preview desktop-gesture gesture-result) s (cdr e))]
+            ;; This trial edits placement only. Keep the example on screen.
+            (vector (if t.panel (Studio-update t {.panel #f .working #f}) t) preview))]
+        [(pick undo redo)
+          (if s.drag state (vector (update s e) preview))]
+        [(lock) (if s.drag state (vector (toggle-layer-flag s (cadr e) 0) preview))]
+        [else state])))
+
+  (defn board [s preview w h]
+    (let [config (display-config s s.doc "edit" s.pick)]
+      (row-stack :workspace h (list
+          (paint :board h (fn [w h]
+              (rect 0 0 w h 0 (shell s))
+              (do ([u 8 (+ u 18)]) ((>= u w))
+                (do ([z 8 (+ z 18)]) ((>= z h)) (ball u z 1 #xd7d3e6)))))
+          (view/at 0 0 w h (if preview (paper s :label config h w) (paper s :label config h)))))))
+
+  (defn entry [s i w]
+    (let* [a (v (v s.doc 4) i) label (layer-title a)
+        chosen (= i (if s.drag (v s.drag 0) s.pick)) locked (fixed? a)
+        tone (if chosen (primary s) (ink s))]
+      (row-stack (format "item~a" i) 50 (list
+          (view/at 0 0 w 50
+            (view/selected chosen
+              (tap i label (list :pick i) 50
+                (fn [tree node w h]
+                  (if chosen (rect 0 0 w h 12 (highlight s)) (hover-fill w h 12 (shell s)))
+                  (if (zero? i)
+                    (begin (ball 25 25 10 tone) (ball 25 25 8 (if chosen (highlight s) (card s))))
+                    (icon :desk-type 25 25 17 tone))
+                  (title 48 25 label 15 tone (- w 96))))))
+          (view/at (- w 44) 7 36 36 (tool-icon s (format "lock~a" i) (if locked "Unlock" "Lock")
+              (if locked :desk-lock :desk-lock-open) (list :lock i) 36 locked))))))
+
+  (defn guide [s preview w h]
+    (row-stack :left-panel h (list
+        (paint :labels h (fn [w h]
+            (rect 0 0 w h 0 (card s))
+            (icon :desk-layers 32 34 19 (primary s))
+            (title 51 34 "Layers" 18 (ink s) (- w 64))
+            (rect 20 237 (- w 40) 1 0 (edge s))
+            (when (>= h 333)
+              (title 22 270 "Try the overlap" 16 (ink s) (- w 36))
+              (start-text s 22 299 "Select Circle, then drag 24 V." 14 (ink s) (- w 36))
+              (start-text s 22 321 (if preview "The circle moves underneath." "The text moves instead.") 14 (primary s) (- w 36)))
+            (when (>= h 438)
+              (start-text s 22 366 "Click to select the top layer." 13 (muted s) (- w 36))
+              (start-text s 22 390 "Drag the purple dot to resize." 13 (muted s) (- w 36))
+              (when preview (start-text s 22 414 "Alt + click to cycle layers." 13 (muted s) (- w 36))))
+            (when (> h 495)
+              (start-text s 22 (- h 30) "Sandbox  ·  Nothing is saved" 13 (muted s) (- w 38)))))
+        (view/at 12 62 (- w 24) 50 (entry s 2 (- w 24)))
+        (view/at 12 117 (- w 24) 50 (entry s 1 (- w 24)))
+        (view/at 12 172 (- w 24) 50 (entry s 0 (- w 24))))))
+
+  (defn toolbar [s preview w]
+    (let* [tiny (< w 714) start (if tiny 12 (* .5 (- w 222)))]
+      (row-stack :toolbar 72 (list
+          (paint :bar 72 (fn [w h]
+              (rect 0 0 w h 0 (card s))
+              (rect 0 71 w 1 0 (edge s))
+              (unless tiny
+                (spool-mark 22 36 (primary s))
+                (title 70 36 "Layer test" 20 (ink s) 151))
+              (rect start 13 222 46 14 (shell s))))
+          (view/at (+ start 4) 17 105 38 (view/selected (not preview)
+              (desk-btn s :before "Current" '(mode #f) 38 (if preview :plain :selected))))
+          (view/at (+ start 113) 17 105 38 (view/selected preview
+              (desk-btn s :after "Proposed" '(mode #t) 38 (if preview :selected :plain))))
+          (and (>= w 469) (view/at (- w 212) 16 40 40
+              (view/disabled (null? s.past) (tool-icon s :undo "Undo" :undo '(undo) 40 #f))))
+          (and (>= w 469) (view/at (- w 171) 16 40 40
+              (view/disabled (null? s.future) (tool-icon s :redo "Redo" :redo '(redo) 40 #f))))
+          (view/at (- w 117) 16 98 40 (chip s :reset "Reset" :desk-refresh-cw '(reset) 40 :main))))))
+
+  (defn trial-screen [state viewport]
+    (let* [s (v state 0) preview (v state 1) w (layout/width viewport) h (layout/height viewport)
+        rail (min 270 (max 152 (* .34 w))) area (- h 72)]
+      (view/themed (desktop-controls s)
+        (view/animate :guide-progress (if s.drag 1 0) (motion/tween .11 :ease-out)
+          (row-stack :trial h
+            (list
+              (animated :surface h (fn [tree node w h]
+                  (begin-feedback! tree) (start-type-frame! :editor #f)
+                  (rect 0 0 w h 0 (base s))))
+              (view/at 0 0 w 72 (toolbar s preview w))
+              (view/at 0 72 rail area (guide s preview rail area))
+              (view/at rail 72 (- w rail) area (board s preview (- w rail) area)))))))))

@@ -16,8 +16,7 @@
             px (if show (min 32 (floor (/ (* 32 (- w 46)) (layout/width word)))) 32)
             size (if show (+ 44 (layout/width (canvas/measure-text px "Spool" font :bold))) 35)
             x (if s.fa (max 0 (- w size)) 0)]
-          (rect (+ x 15) 35 20 7 3 fill)
-          (ball (+ x 15) 27 15 fill) (ball (+ x 15) 27 8 (bg s)) (ball (+ x 15) 27 3.6 fill)
+          (spool-mark x 27 fill)
           (when show (title (+ x 44) 27 "Spool" px fill #f))))))
   (defn printer-width [s] (if (brother? s.profile) 138 (if (meva? s.profile) 124 108)))
   (defn printer-button [s]
@@ -80,11 +79,10 @@
             (fn []
               (canvas/opacity .16 (fn [] (guard (e [else #f]) (canvas/shadow (layout/bounds x (+ y 3) tw th) r 7 #x412d4e))))
               (rect x y tw th r #xffffff)
-              (if (v d 3)
-                (let [side (* .69 tw)]
-                  (canvas/fitted-image (format "tiles/~a.png" i)
-                    (layout/bounds (* -.5 side) (* -.5 side) side side) :contain))
-                (canvas/fitted-image (format "tiles/~a.png" i) (layout/bounds x y tw th) :contain))))))))
+              (let [side (* .69 tw)]
+                (thumbnail i
+                  (if (v d 3) (layout/bounds (* -.5 side) (* -.5 side) side side) (layout/bounds x y tw th))
+                  (v d 1) #f))))))))
   (defn tile [s d idx width ht]
     (let* [built (starter-index d)
         saved (eq? s.page :saved) label-x (if (and saved s.fa) 46 3) name (if built (ui-name s d) (v d 0))
@@ -144,8 +142,8 @@
         (if home? (home s inner)
           (list-column :browse 10
             (list (and (eq? s.page :saved) (mini-btn s :projects (tr s "Project files") '(workshop "files") #f))
-              (view/size inner 50 ((if s.focus-search view/autofocus (fn [x] x)) (view/field (if s.focus-search :focused :search)
-                    (if (eq? s.page :saved) (tr s "Search designs") (tr s "Search names, values or part numbers"))
+              (view/size inner 50 ((if s.focus-search view/autofocus (fn [x] x)) (search-field s (if s.focus-search :focused :search)
+                    (if (eq? s.page :saved) (tr s "Search designs") (tr s (if (< inner 357) "Search templates" "Search names, values or part numbers")))
                     s.query (fn [str] (list :query str)))))
               (filters s :filters inner (category-list s) s.category :category :categories)
               (if (null? docs)
@@ -156,7 +154,8 @@
                         (center (* .5 w) 136 (if (and (eq? s.page :saved) (null? s.library))
                             (tr s "Your saved designs will live here") (tr s "No matching designs")) 17 (ink s) w)))
                     (action s :new (tr s "Create a label") '(stock create))))
-                (grid s inner items :designs)))))
+                (view/enter-from 0 8 (motion/tween .18 :ease-out)
+                  (grid s inner items :designs))))))
         (and pages (pager s (- w 32) n index step :batch (if (eq? s.page :saved) "design" "template")))
         (if pages 50 0) (if home? :body (format "gallery~a" index)))))
   (defn tabs [s w]
@@ -164,13 +163,19 @@
       (row-stack :tabs 72 (list
           (animated :base 72 (fn [tree node w h]
               (rect 0 0 w 72 0 (surface s)) (rect 0 0 w 1 0 (tint s))
-              (let* [offset (* step (+ .5 (view/root-animation tree :tab))) x (if s.fa (- w offset) offset)]
-                (rect (- x 28) 7 56 33 17 #xd4c4ff))))
+              (let* [position (view/root-animation tree :tab)
+                  target (case s.page [(templates) 1] [(saved) 2] [(printer) 3] [else 0])
+                  stretch (min 1 (abs (- target position)))
+                  half (+ 28 (* 7 (sin (* stretch 3.14159265))))
+                  offset (* step (+ .5 position)) x (if s.fa (- w offset) offset)]
+                (rect (- x half) 7 (* 2 half) 33 17 #xd4c4ff))))
           (apply view/row :nav 0 :center
-            (map (fn [tab label sym]
+            (map (fn [tab label sym index]
                 (let [active (eq? tab s.page)]
                   (view/size step 72 (view/selected active
                       (tap tab label (list :tab tab) 72 (fn [tree node width h]
-                          (icon sym (* .5 width) 23 (if active 22 21) (if active brand (weak s)))
+                          (let* [distance (abs (- index (view/root-animation tree :tab)))
+                              lift (if active (* 3 (sin (* (min 1 distance) 3.14159265))) 0)]
+                            (icon sym (* .5 width) (- 23 lift) (if active 22 21) (if (< distance .38) brand (weak s))))
                           (center (* .5 width) 55 label 12 (if active (ink s) (weak s)) width)))))))
-              '(home templates saved printer) (list (tr s "Home") (tr s "Templates") (tr s "Saved") (tr s "Printer")) '(home2 grid bookmark printer))))))))
+              '(home templates saved printer) (list (tr s "Home") (tr s "Templates") (tr s "Saved") (tr s "Printer")) '(home2 grid bookmark printer) '(0 1 2 3))))))))

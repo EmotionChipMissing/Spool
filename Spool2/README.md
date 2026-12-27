@@ -1,4 +1,4 @@
-# Spool 2.0.3
+# Spool 2.0.4
 
 A label editor for Android, Windows and Linux with a single [Moi 2.12.0](https://github.com/moi-meta/moi/releases/tag/v2.12.0) application. Back up important projects before upgrading. The Android release upgrades 1.14.1 in place. The Windows build uses its own store.
 
@@ -10,7 +10,7 @@ On Windows and Linux the [desktop workspace](verification/screens/windows-editor
 
 The packages below require a hardware GPU. See [desktop milestones](WINDOWS-MILESTONES.md) for graphics tests. Use the direct Windows ZIP below for new installations. The automatic update ZIP retains the old entry point for older updaters. On first launch from that path, the Windows host starts `Spool.exe` and repairs matching user Desktop and Start Menu shortcuts. A hidden signed copy at the old path keeps legacy launchers working. An unrelated executable is left untouched.
 
-| Platform | [Release packages](https://github.com/EmotionChipMissing/Spool/releases/tag/v2.0.3) | Start |
+| Platform | [Release packages](https://github.com/EmotionChipMissing/Spool/releases/tag/v2.0.4) | Start |
 | --- | --- | --- |
 | Android ARM64, API 26+ | `SpoolMoi.apk` | Install over the official 1.x APK. Keep your old installation in place until Android completes the update. |
 | Windows x64 | `Spool-Windows-x64.zip` | Extract the whole archive and run `Spool.exe`. The executable is self-signed by EmotionChipMissing. Windows may show an unknown publisher warning. |
@@ -18,7 +18,7 @@ The packages below require a hardware GPU. See [desktop milestones](WINDOWS-MILE
 
 **Android** · The signed release uses `studio.spool.moi` with the original certificate. Your labels, draft, history, paper calibration and imported assets stay on the phone. Development builds use a separate app ID. To move designs from the preview, export a backup there and restore it from Saved in the release.
 
-**Windows** · To upgrade from 1.x, open **Updates → Check now** in the old application and install [1.14.4 for Windows](https://github.com/EmotionChipMissing/Spool/releases/tag/v1.14.4-windows). It bundles the signed 2.0.2 package, copies your library once and opens the new app. [What moves and how to recover](../windows/README.md#upgrade-to-spool-2). Use **Updates** in Spool 2 for 2.0.3 and later.
+**Windows** · To upgrade from 1.x, open **Updates → Check now** in the old application and install [1.14.4 for Windows](https://github.com/EmotionChipMissing/Spool/releases/tag/v1.14.4-windows). It bundles the signed 2.0.2 package, copies your library once and opens the new app. [What moves and how to recover](../windows/README.md#upgrade-to-spool-2). Use **Updates** in Spool 2 for 2.0.4 and later.
 
 The Linux package was built on Ubuntu 24.04. It needs the desktop libraries listed in [Moi's Linux guide](https://github.com/moi-meta/moi/blob/v2.12.0/docs/linux.md), plus libsoup 3, a file portal or Zenity for file selection, BlueZ for Bluetooth and GdkPixbuf for optional large-photo decoding. There is no GTK application or WebView in Spool 2.
 
@@ -49,6 +49,8 @@ Design horizontally. The tape width is the short side, and length runs along the
 
 The shared Moi app owns the editor, rendering, project files, printer packets, release selection and downloads. The local [host package](host/README.md) provides the missing OS calls documented in [maintainer feedback](MOI-FEEDBACK.md). It contains no alternative editor. The Android widget opens a preview and never prints on tap. Windows can list local print queues and send preflighted RAW jobs to a selected queue. Choose the exact printer model and check the paper. A queued job is only a Windows handoff. On desktops try **Ctrl+K**, type `proj` and press Enter. Arrow keys move a selected layer one dot. Shift moves it eight dots. Alt bypasses snapping while dragging.
 
+When layers overlap, select one in **Layers** or on the canvas. Start dragging inside its selection outline to move it, even under another item. A click selects the topmost unlocked, visible item. **Alt + click** cycles through the items at that point. Drag the corner dot to resize, or click empty space to clear the selection.
+
 Use **Printer → App updates** for checks on Android and Windows. Automatic checks run daily on startup. Downloads on unmetered connections are verified before installation. Android requires the same package identity and signer. Windows verifies the existing publisher's signed update manifest. The portable Windows package uses the system Windows PowerShell for verification and handoff, with a previous version directory for rollback. Linux opens the project releases page.
 
 The translation catalog from the public 1.14.1 code is retained. The i18n dependency is pinned for the migration and is not yet used to replace that catalog.
@@ -64,7 +66,7 @@ moi lint . --check
 moi fmt . --check
 moi build . --target windows --renderer gpu --release
 moi build . --target linux --renderer gpu --release
-sh tool/linux-package.sh "$MOI_SOURCE/build/release/studio.spool.next/Spool-2.0.3-linux-x64.tar.gz" Spool-Linux-x64.tar.gz
+sh tool/linux-package.sh "$MOI_SOURCE/build/release/studio.spool.next/Spool-2.0.4-linux-x64.tar.gz" Spool-Linux-x64.tar.gz
 ```
 
 For Android, use the same prepared SDK and run `./tool/android.ps1` from PowerShell. This adds the receiver declarations and Android touch settings during the build, then removes only the overlay it created. A direct CLI build skips both. Use the script for Android. Pass `-Release` only with the maintainer signing environment to select the stable flavor and original application ID. After changes to the host code, increment the local host package version and run `./tool/host.ps1` with PowerShell 7. Edit `tool/services.cpp.in`, `tool/launcher.cpp.in` and `tool/handoff.ps1` for Windows. The script embeds the public certificate and shared shortcut code, builds the local ZIP and updates the dependency checksum. The first HTTP-enabled Android build also needs the SDK’s network dependencies in Gradle. The CLI places its outputs under the SDK build directory.  See [renderer checks](verification/README.md) for running the hardware-free verification program. No signing credentials, personal designs, paired addresses or network credentials belong in this tree.

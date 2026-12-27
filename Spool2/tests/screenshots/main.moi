@@ -5,6 +5,9 @@
   (open app/screen)
   (open app/gallery)
   moi/view
+  moi/canvas
+  (open app/geometry)
+  (open app/stage)
   moi/layout)
 (def edit (update initial (list :open (car starters))))
 (defn capture [name s w h]
@@ -49,6 +52,84 @@
       (expect (< (abs (- (layout/width area) span)) .1) => #t)
       (expect (< (abs (- (layout/x content) edge inset)) .1) => #t)
       (expect (< (abs (- (layout/width content) (- span (* 2 inset)))) .1) => #t))))
+;; Pantry has a ring below the herb name. Drive the real Layers button
+;; and canvas, including Moi's normal batching of short mouse movements.
+(defn exercise-overlap [fa zoom]
+  (let* [b (layout/bounds 0 0 1280 940)
+      s (Studio-update (update initial (list :open (list-ref starters 4)))
+        {.loaded #t .fa fa .night fa .rulers fa .zoom-factor zoom})
+      doc s.doc tree (shot/mount (screen s b b) 1280 940)]
+    (defn draw []
+      (shot/render! tree (screen s b b) 1280 940)
+      (canvas/render-to-bitmap 1280 940 (fn [] (view/draw-frame! tree b .3))))
+    (defn send [event]
+      (let [e (view/input! tree event)]
+        (track-stage-press! (view/pointer-shape tree) (view/pressed tree) #f)
+        (when e
+          (set! s (if (eq? (car e) :stage)
+              (apply desktop-gesture s (cdr e))
+              (update s e))))))
+    (defn click [x y]
+      (send (list :down x y 1.0))
+      (send (list :up x y 1.1))
+      (draw))
+    (view/set-reduced-motion! tree #t)
+    (draw)
+    (let* [row (bounds-for tree 0) panel (bounds-for tree :layer-canvas)
+        x (+ (layout/x panel) (/ (layout/width panel) 2))
+        y (+ (layout/y panel) (/ (layout/height panel) 2))]
+      (click (+ (layout/x row) 29) (+ (layout/y row) 17))
+      (expect s.pick => 0)
+      (expect (v (current s) 1) => "Circle")
+      (send (list :hover x y))
+      (expect (view/pointer-shape tree) => :grab)
+      (send (list :down x y 2.0))
+      (send (list :move (+ x 4) y 2.1))
+      (draw)
+      (send (list :up (+ x 4) y 2.2))
+      (expect s.pick => 0)
+      (expect (> (v (current s) 2) 15) => #t)
+      (expect (v (v s.doc 4) 2) => (v (v doc 4) 2))
+      (set! s (update s '(undo)))
+      (expect s.doc => doc)
+      (draw)
+      (send (list :down x y 3.0))
+      (send (list :move (+ x 18) y 3.1))
+      (expect (v s.drag 0) => 0)
+      (draw)
+      (send (list :move (+ x 33) (+ y 144) 3.2))
+      (draw)
+      (send (list :up (+ x 33) (+ y 144) 3.3))
+      (expect s.pick => 0)
+      (expect (length s.past) => 1)
+      (set! s (update s '(undo)))
+      (draw)
+      (click x y)
+      (expect s.pick => 2)
+      (expect (v (current s) 1) => "Basil")
+      (set! s (Studio-update s {.ignore-snap #t}))
+      (draw)
+      (click x y)
+      (expect s.pick => 0)
+      (click x y)
+      (expect s.pick => 2)
+      (expect s.panel => #f)
+      (set! s (Studio-update s {.ignore-snap #f}))
+      (draw)
+      (let* [handle (bounds-for tree :resize-layer)
+          u (+ (layout/x handle) handle-radius) z (+ (layout/y handle) handle-radius)]
+        (send (list :hover u z))
+        (expect (view/pointer-shape tree) => :pointer)
+        (send (list :down u z 4.0))
+        (send (list :up (- u 22) (- z 15) 4.1))
+        (expect (< (v (current s) 4) 214) => #t)
+        (expect (v (current s) 2) => 53))
+      (set! s (toggle-layer-flag s 2 0))
+      (draw)
+      (send (list :hover x y))
+      (expect (view/pointer-shape tree) => :pointer)
+      (click x y)
+      (expect s.pick => 0))))
 (test "Home" (capture "home" initial 412 800))
 (test "Home theme shortcut on narrow displays"
   (capture "home-compact" (Studio-update initial {.night #t .profile "M110"}) 320 650))
@@ -369,7 +450,95 @@
       selected (update resistor '(pick 5))
       proof (fold-left update resistor '((preview) (series) (series-text "1k,10k") (apply-series)))]
     (capture "desktop-home" initial 1280 874)
+    (let [bounds (layout/bounds 0 0 1060 700)]
+      (shot/check-screenshot "desktop-scaled" (screen (Studio-update initial {.loaded #t}) bounds bounds)
+        1060 700 1.25 1 "fonts/DMSans.ttf" 2))
+    (capture "desktop-gallery-wide" (Studio-update initial {.page :templates}) 1680 960)
+    (capture "desktop-search-focused" (Studio-update initial {.page :templates .focus-search #t .query "res"}) 1280 874)
+    (capture "desktop-search-fa" (Studio-update initial {.page :templates .focus-search #t .fa #t .night #t}) 990 750)
     (capture "desktop-editor" selected 1280 874)
     (capture "desktop-batch" proof 1280 874)
     (capture "desktop-fa" (Studio-update initial {.fa #t .night #t}) 1280 874)
     (capture "desktop-small" selected 930 665)))
+(test "Search icon belongs to the field, including RTL, and the focus ring survives typing"
+  (for-each (fn [fa]
+      (let* [b (layout/bounds 0 0 1200 800) s (Studio-update initial {.fa fa .page :templates})
+          tree (shot/mount (screen s b b) 1200 800)]
+        (shot/advance! tree 1)
+        (let* [field (shot/node tree :search) outer (view/node-bounds field)
+            edit (view/field-text-bounds field) icon (bounds-for tree :magnifier)
+            x (+ (layout/x icon) 19) y (+ (layout/y icon) 18)]
+          (expect (> (layout/width outer) (layout/width edit)) => #t)
+          (expect (< (layout/x outer) x (+ (layout/x outer) (layout/width outer))) => #t)
+          (expect (if fa (> x (+ (layout/x edit) (layout/width edit))) (< x (layout/x edit))) => #t)
+          (shot/send! tree (list :down x y 1))
+          (shot/send! tree (list :up x y 1.08))
+          (expect (view/focus-within? tree field) => #t)
+          (shot/render! tree (screen (update s '(query "wire")) b b) 1200 800)
+          (expect (view/focus-within? tree (shot/node tree :search)) => #t)))) '(#f #t)))
+(test "Sidebar selection interpolates and snaps under reduced motion"
+  (let* [b (layout/bounds 0 0 1200 800) tree (shot/mount (screen initial b b) 1200 800)]
+    (shot/advance! tree 1)
+    (shot/render! tree (screen (update initial '(tab templates)) b b) 1200 800)
+    (shot/advance! tree .05)
+    (expect (< 0 (view/animated (shot/node tree :templates) :activation) 1) => #t)
+    (view/set-reduced-motion! tree #t)
+    (expect (= 1 (view/animated (shot/node tree :templates) :activation)) => #t)
+    (shot/render! tree (screen initial b b) 1200 800)
+    (expect (= 0 (view/animated (shot/node tree :templates) :activation)) => #t)))
+(test "Desktop cards move individually and reverse from their live positions"
+  (for-each (fn [page]
+      (for-each (fn [fa]
+          (let* [b (layout/bounds 0 0 1280 874)
+              s (Studio-update initial {.fa fa .page page .focus-search #t})
+              tree (shot/mount (screen s b b) 1280 874)
+              filtered (update s '(query "nidec"))
+              render (fn [state] (shot/render! tree (screen state b b) 1280 874))
+              card (fn [] (bounds-for tree "starter2"))]
+            (shot/advance! tree 1)
+            (let* [origin (card) target (bounds-for tree (if (eq? page :templates) "starter0" "starter50"))
+                left (layout/x target) start (layout/x origin)]
+              (render filtered)
+              (expect (layout/x (card)) => start)
+              (expect (layout/y (card)) => (layout/y origin))
+              (shot/advance! tree .055)
+              (let [x (layout/x (card)) y (layout/y (card))]
+                (expect (< (min left start) x (max left start)) => #t)
+                (render s)
+                (expect (layout/x (card)) => x)
+                (expect (layout/y (card)) => y)
+                (shot/advance! tree .42)
+                (expect (layout/x (card)) => start))
+              (render filtered)
+              (shot/advance! tree .06)
+              (let [x (+ (layout/x (card)) 18) y (+ (layout/y (card)) 34)]
+                (shot/send! tree (list :down x y 1))
+                (expect (shot/send! tree (list :up x y 1.03)) => (list :desk :choose (list-ref starters 2))))
+              (view/set-reduced-motion! tree #t)
+              (expect (layout/x (card)) => left)
+              (render s)
+              (expect (layout/x (card)) => start))))
+        '(#f #t))) '(templates home)))
+(test "Desktop search keeps a virtual viewport and new scroll rows stay put"
+  (for-each (fn [page]
+      (let* [b (layout/bounds 0 0 1280 874) s (Studio-update initial {.page page .query "a"})
+          tree (shot/mount (screen s b b) 1280 874)
+          lane (fn [] (find (fn [n] (eq? (view/node-role n) :lazy-column)) (view/nodes tree)))]
+        (shot/advance! tree 1)
+        (expect (> (view/scroll-limit (lane)) 1000) => #t)
+        (view/scroll-to! tree (lane) 1000)
+        (let [pos (view/scroll-position (lane))]
+          (expect (= pos 1000) => #t)
+          (shot/advance! tree .3)
+          (expect (view/scroll-position (lane)) => pos))
+        (shot/render! tree (screen (update s '(query "r")) b b) 1280 874)
+        (expect (= (view/scroll-position (lane)) 0) => #t)
+        (expect (< (length (filter (fn [n] (eq? (view/node-key n) :open)) (view/nodes tree))) 32) => #t)))
+    '(home templates)))
+
+(test "Desktop pointer threshold, layer capture, cursor and Alt cycling on Pantry"
+  (expect (past-threshold? 3 2) => #f)
+  (expect (past-threshold? 4 0) => #t)
+  (exercise-overlap #f 1.0))
+(test "Farsi desktop uses the same layer targets with zoom and rulers"
+  (exercise-overlap #t 1.21))

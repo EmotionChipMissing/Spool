@@ -50,7 +50,8 @@
               (hstack :dimensions 10 (list (measurement s half 1 "Height · feed (mm)") (measurement s half 0 "Length · across roll (mm)")))))
           (flow-grid s :presets w cols 6 6 34 choices (fn [stock i width]
               (tap i (size-title s stock) (list :preset stock) 34 (fn [tree node w h]
-                  (rect 0 0 w h 10 (if (hover? tree node) (highlight s) (shell s)))
+                  (rect 0 0 w h 10 (shell s))
+                  (hover-fill w h 10 (highlight s))
                   (fitted-size s stock (* w .5) 17 (- w 14) 13 (ink s) #t)))))
           (row-stack :paper-row 72 (list
               (dock s w 0 0 118 26 (dlabel s :name "Paper" 26 15))

@@ -31,15 +31,14 @@
       [(art) :desk-smile] [(symbol) :desk-cpu] [(table) :desk-layout-grid] [else :desk-shapes]))
   (defn layer-row [s a i]
     (let [name (if (equal? (v a 0) "text") (layer-title a) (tr s (layer-title a)))
-        selected (= i s.pick)]
+        selected (= i (if s.drag (v s.drag 0) s.pick))]
       (view/gestures (fn [e]
           (and (eq? (car e) :drag-end)
             (list :desk :order i (limit (- i (exact (round (/ (list-ref e 4) 41)))) 0 (- (length (layers s.doc)) 1)))))
         (view/selected selected
           (tap i name (list :pick i) 38 (fn [tree node w h]
               (let [tone (if selected (primary s) (ink s))]
-                (when (or selected (hover? tree node))
-                  (rect 0 0 w h 10 (if selected (highlight s) (over s))))
+                (if selected (rect 0 0 w h 10 (highlight s)) (hover-fill w h 10 (over s)))
                 (icon (if (= (v (options a) 0) 1) :desk-lock (layer-glyph a)) (dxy s w 18) 19 14 tone)
                 (canvas/opacity (if (= (v (options a) 1) 1) .45 1)
                   (fn [] (start-title s (if s.fa 10 34) 19 name 12 tone (- w 44)))))))))))
@@ -59,7 +58,8 @@
                     (let [name (tr s (car item))]
                       (tap (car item) name (caddr item) 64
                         (fn [tree node w h]
-                          (rect 0 0 w h 12 (if (hover? tree node) (highlight s) (shell s)))
+                          (rect 0 0 w h 12 (shell s))
+                          (hover-fill w h 12 (highlight s))
                           (icon (cadr item) (* w .5) 21 18 (primary s))
                           (center (* w .5) 45 name 12 (ink s) (- w 6)))))))
                 (chip s :drawing "Drawing tools" :desk-plus '(tools-open drawing) 34 :outline)
@@ -88,7 +88,8 @@
   (defn inspector-font [s a]
     (let* [face (face-at (v a 6)) name (if (and s.fa (fa-face? face)) (v face 5) (v face 1))]
       (tap :font name '(desk fonts) 43 (fn [tree node w h]
-          (frame s w h 10 (if (hover? tree node) (over s) (card s)))
+          (frame s w h 10 (card s))
+          (hover-fill w h 10 (over s))
           (if (or (= (v a 6) iran-id) (not (equal? (v (options a) 13) "")))
             (start-title s 13 21 name 15 (ink s) (- w 45))
             (let* [file (v face 3) text (canvas/fit-text name 16 file (- w 45) :medium)
@@ -214,7 +215,7 @@
               (let [tone (if s.night #x403e4f #xdbd7e7)]
                 (do ([x 9 (+ x 18)]) ((>= x w))
                   (do ([y 9 (+ y 18)]) ((>= y h)) (ball x y 1 tone))))))
-          (view/at 0 61 w area (paper s :label (display-config s s.doc "edit" s.pick) area))
+          (view/at 0 61 w area (paper s :label (display-config s s.doc "edit" s.pick) area w))
           (view/at (* .5 (- w sw)) 14 sw 38 (stock-control s))
           (view/at (* .5 (- w 174)) (- h 54) 174 40
             (if s.ink-mode (desk-btn s :finish "Done" '(tool-stop-ink) 40 :main) (zoom-panel s 174)))

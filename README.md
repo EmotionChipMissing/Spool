@@ -16,11 +16,13 @@
 
 </div>
 
-## What's new in 2.0.3
+## What's new in 2.0.4
 
-- See both [millimeter rulers on circular labels](Spool2/verification/screens/round-rulers.png), including when zoomed in. The grid stays inside the paper.
-- Zoom in on 144 vector schematic symbols and 18 decorative graphics. Transparent backgrounds let borders and text show through. All 145 template previews have been refreshed.
-- Windows updates now start `Spool.exe` and repair matching user Desktop and Start Menu shortcuts.
+- **Move an object underneath another one.** On Windows and Linux, select an item in **Layers**, then drag anywhere inside its outline. A click selects the top visible, unlocked item. **Alt + click** cycles through the stack, and **Alt + drag** temporarily turns off snapping.
+- **Follow individual templates as you search.** Desktop results glide to their new positions as you type or delete characters. You can click a moving card. [See the search field](Spool2/tests/baselines/desktop-search-focused.png)
+- **Sharper artwork and clearer focus.** Android, Windows and Linux have smoother icons, improved label thumbnails and a focus ring around the entire search field. Tap or click the magnifying glass to start typing.
+
+Try it with **Pantry** on desktop. Select **Circle** in the layer list and drag over **Basil**. The ring moves and the lettering stays put. Press **Ctrl + Z** to undo.
 
 **Hardware graphics acceleration is required on all three platforms.** If Spool cannot start a supported GPU, it stops and asks you to check your graphics driver. See the [desktop test results](Spool2/WINDOWS-MILESTONES.md).
 
@@ -39,13 +41,13 @@
 
 ## Install and update
 
-Back up important projects before upgrading. [Release notes and checksums](https://github.com/EmotionChipMissing/Spool/releases/tag/v2.0.3)
+Back up important projects before upgrading. [Release notes and checksums](https://github.com/EmotionChipMissing/Spool/releases/tag/v2.0.4)
 
 **Android 8+ · ARM64** — Open the signed `SpoolMoi.apk` or check for updates inside the official 1.14.1 app. Install over it without uninstalling. The 2.0 app reads your library, draft, images, fonts, history and calibration. The development preview has a different app ID. Export preview projects and import copies if needed.
 
 **Windows x64** — Already using Spool 1.x? Close other copies, open **Updates → Check now** and accept [1.14.4 for Windows](https://github.com/EmotionChipMissing/Spool/releases/tag/v1.14.4-windows). Choose **Install and restart**. The update opens Spool 2.0.2 automatically and copies your library locally, including templates, images, custom fonts and your draft. Keep using the same shortcut. [How migration and recovery work](windows/README.md#upgrade-to-spool-2)
 
-If you already use Spool 2, open **Updates** in the sidebar and install 2.0.3. For a fresh install, extract [Spool-Windows-x64.zip](https://github.com/EmotionChipMissing/Spool/releases/latest/download/Spool-Windows-x64.zip) into a writable folder and run `Spool.exe`. The separate `-signed.zip` is for existing updaters. When upgrading from `next.exe`, a hidden signed copy stays in place for older launchers. Existing custom shortcut names and icons are kept. If the taskbar still shows an old icon, unpin the shortcut and pin `Spool.exe` again. Windows may show an unknown publisher warning for the self-signed EmotionChipMissing certificate. No trust-store changes are required.
+If you already use Spool 2, open **Updates** in the sidebar and install 2.0.4. For a fresh install, extract [Spool-Windows-x64.zip](https://github.com/EmotionChipMissing/Spool/releases/latest/download/Spool-Windows-x64.zip) into a writable folder and run `Spool.exe`. The separate `-signed.zip` is for existing updaters. When upgrading from `next.exe`, a hidden signed copy stays in place for older launchers. Existing custom shortcut names and icons are kept. If the taskbar still shows an old icon, unpin the shortcut and pin `Spool.exe` again. Windows may show an unknown publisher warning for the self-signed EmotionChipMissing certificate. No trust-store changes are required.
 
 **Linux x64** — Extract the archive, keep its files together and run `./Spool`. To add the Spool icon to your applications menu, run `./install-desktop.sh` after moving the folder to its permanent location. Built on Ubuntu 24.04. See [desktop dependencies](Spool2/README.md#install-spool).
 

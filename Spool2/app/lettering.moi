@@ -76,8 +76,10 @@
       (row-stack :type-library h (list
           (view/at 18 0 w 50
             (let* [offer (offer-iran? s)
-                field (view/field :find-font (if offer (if s.fa "جستجوی قلم" "Search fonts") (tr s "Search fonts or styles"))
-                  s.font-query (fn [str] (list :font-query str)))]
+                narrow (< (- w (if offer 152 94)) 224)
+                field (search-field s :find-font
+                  (if (or narrow offer) (if s.fa "جستجوی قلم" "Search fonts") (tr s "Search fonts or styles"))
+                  s.font-query (fn [str] (list :font-query str)) (and narrow offer))]
               (hstack :search-tools 6 (list
                   (view/size (- w (if offer 152 94)) 50 field)
                   (and offer (view/size 80 48 (mini-btn s :import-iran "IRANSans" '(import-iran) #f)))

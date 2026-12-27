@@ -1,0 +1,49 @@
+(library (app feedback)
+  (export begin-feedback! feedback hover-level press-level)
+  (import moi/view)
+  ;; A pointer change need not update the application model. Use Moi's
+  ;; foreground frame clock only while a painted node is changing state.
+  ;; The two generations contain just live interactions, never the gallery.
+  (def prior '())
+  (def current '())
+  (def owner #f)
+  (def hover-level (make-parameter 0))
+  (def press-level (make-parameter 0))
+  (defn begin-feedback! [tree]
+    (set! prior (if (eq? tree owner) current '()))
+    (set! owner tree)
+    (set! current '()))
+  (defn feedback [tree node state paint]
+    (let* [id (view/node-id node) found (assv id prior)
+        hover (if (memq state '(pressed hover focus)) 1 0)
+        down (if (eq? state :pressed) 1 0)]
+      (cond
+        (when (or (view/reduced-motion? tree) (eq? state :disabled))
+          => (paint hover down))
+        (when (and (not found) (zero? hover)) => (paint 0 0))
+        (else
+          => (let* [old (and found (cdr found))
+              same (and old (eq? state (vector-ref old 0)))
+              from (cond
+                (when same => (vector-ref old 1))
+                (when old => (vector-ref old 3))
+                (else => 0))
+              depth (cond
+                (when same => (vector-ref old 2))
+                (when (= down 1) => (max .36 (if old (vector-ref old 4) 0)))
+                (when old => (vector-ref old 4))
+                (else => 0))
+              duration (cond
+                (when (= down 1) => .085)
+                (when (> depth 0) => .185)
+                (else => .15))
+              live (or (not same) (vector-ref old 5))
+              t (and live (view/animation-time (list :feedback id state)))
+              p (if t (min 1 (/ t duration)) 1)
+              q (- 1 p) ease (* q q q)
+              glow (+ hover (* (- from hover) ease))
+                ;; A small damped rebound on release, no layout motion.
+                z (+ down (* (- depth down) ease (if (zero? down) (cos (* 4.7 p)) 1)))]
+            (when (or (= hover 1) (< p 1))
+              (set! current (cons (cons id (vector state from depth glow z (< p 1))) current)))
+            (paint glow z)))))))

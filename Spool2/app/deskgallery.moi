@@ -4,6 +4,7 @@
     (open app/model)
     (open app/style)
     (open app/desktheme)
+    (open app/feedback)
     moi/view
     moi/canvas
     moi/layout
@@ -16,15 +17,21 @@
       (when (>= w 950) => 192)
       (else => 172)))
   (defn nav-link [s key name sym event active badge]
-    (view/selected active
-      (tap key (tr s name) event 37 (fn [tree node w h]
-          (when (or active (hover? tree node))
-            (rect 0 0 w h 11 (if active (highlight s) (over s))))
-          (let* [small (< w 164) pad (if small 8 15) space (if badge (if (> (string-length badge) 3) (if (> (string-length badge) 5) 74 52) 32) 4)]
-            (icon sym (dxy s w (+ pad 8)) 18.5 17 (if active (primary s) (muted s)))
-            (start-text s (if s.fa space (+ pad 28)) 18.5 (tr s name) (if small 13 14)
-              (if active (ink s) (muted s)) (- w space pad 28))
-            (when badge (center (dxy s w (- w (* .5 space) 4)) 18.5 badge 11 (muted s) space)))))))
+    (view/animate :activation (if active 1 0) (motion/tween .19 :ease-out)
+      (view/selected active
+        (tap key (tr s name) event 37 (fn [tree node w h]
+            (let* [p (view/animated node :activation) inset (* 4 (- 1 p))]
+              (when (> (hover-level) 0)
+                (canvas/opacity (hover-level) (fn [] (rect 0 0 w h 11 (over s)))))
+              (when (> p 0)
+                (canvas/opacity p (fn []
+                    (rect inset 0 (- w (* 2 inset)) h 11 (highlight s))
+                    (rect (left-place s w 2 3) (- 18.5 (* p 9)) 3 (* p 18) 1.5 (primary s))))))
+            (let* [small (< w 164) pad (if small 8 15) space (if badge (if (> (string-length badge) 3) (if (> (string-length badge) 5) 74 52) 32) 4)]
+              (icon sym (dxy s w (+ pad 8)) 18.5 17 (if active (primary s) (muted s)))
+              (start-text s (if s.fa space (+ pad 28)) 18.5 (tr s name) (if small 13 14)
+                (if active (ink s) (muted s)) (- w space pad 28))
+              (when badge (center (dxy s w (- w (* .5 space) 4)) 18.5 badge 11 (muted s) space))))))))
   (defn sidebar [s width h]
     (let* [pad (if (< width 192) 10 16) inner (- width (* 2 pad))
         bottom (- h 154) home (eq? s.page :home) saved (eq? s.page :saved) templates (eq? s.page :templates)]
@@ -33,8 +40,7 @@
           (view/at pad 0 inner 70
             (tap :brand "Spool" '(tab home) 70 (fn [tree node w h]
                 (let [x (if s.fa (- w 131) 12) fill (ink s)]
-                  (ball (+ x 15) 36 15 fill) (ball (+ x 15) 36 8.5 (shell s)) (ball (+ x 15) 36 3.6 fill)
-                  (rect (+ x 15) 44 20 7 3 fill)
+                  (spool-mark x 36 fill)
                   (title (+ x 46) 35 "Spool" 27 fill 88)))))
           (view/at 0 70 width (max 1 (- bottom 72))
             (view/content-padding pad 0 pad 5
@@ -75,7 +81,7 @@
                   (canvas/opacity .33 (fn [] (canvas/translate (dxy s width (- width 200)) y
                         (fn [] (canvas/arc 0 0 200 0 6.283185307 1 #xffffff)))))
                   (canvas/translate (+ x (* (if s.fa -40 40) (- 1 p))) y (fn []
-                      (canvas/rotate (- (* .28 (- 1 p)) .157) (fn [] (canvas/shader-image "roll.png" (layout/bounds (* -.5 r) (* -.5 r) r r) "paper" '(1 1 1 1))))))
+                      (canvas/rotate (- (* .28 (- 1 p)) .157) (fn [] (hero-picture (* -.5 r) (* -.5 r) r)))))
                   (let [dx (if s.fa 1 -1)]
                     (canvas/translate (+ x (* dx r .76)) 62 (fn []
                         (canvas/fill-path '((0 -10) (3 -3) (10 0) (3 3) (0 10) (-3 3) (-10 0) (-3 -3)) brand))))
@@ -90,68 +96,119 @@
             (view/size width 68
               (tap kind (tr s text) (list :desk :quick kind) 68 (fn [tree node w h]
                   (let* [small (< w 163) side (if small 31 40) pad (if small 9 16)]
-                    (frame s w h 17 (if (hover? tree node) (over s) (card s)))
+                    (frame s w h 17 (card s))
+                    (when (> (hover-level) 0)
+                      (canvas/opacity (hover-level) (fn [] (rect 1 1 (- w 2) (- h 2) 16 (over s)))))
                     (rect (left-place s w pad side) (- 34 (* side .5)) side side 12 (v dyes dye))
                     (icon glyph (dxy s w (+ pad (* .5 side))) 34 18 brand)
                     (start-title s (if s.fa (if small 5 31) (+ pad side (if small 7 12))) 34
                       (tr s text) (if small 13 14) (ink s) (- w pad side (if small 12 43)))
-                    (unless small (icon (if s.fa :desk-arrow-left :chev) (dxy s w (- w 23)) 34 13 (muted s))))))))
+                    (unless small (icon (if s.fa :desk-arrow-left :chev) (dxy s w (+ (- w 23) (if (view/reduced-motion? tree) 0 (* 3 (hover-level))))) 34 13 (muted s))))))))
           '("text" "picture" "qr" "barcode") '("Text" "Image" "QR code" "Barcode")
           '(desk-type desk-image desk-qr-code barcode) '(2 1 0 3)))))
-  ;; Keep the visible PNGs in Moi's independent 2 MP reservation pool.
-  ;; The 2 MP ordinary cache also serves text and the theme snapshot.
-  ;; Evict a reservation only after its tile leaves the viewport, never
-  ;; while scanning a row that is still on screen.
+  ;; Keep recently used tiles in Moi's independent 2 MP / 32-image
+  ;; reservation pool. Unpinning destroys a GPU texture. Keep it through
+  ;; backspaces until a new image needs room. Reclaim only tiles absent
+  ;; from the previous frame and not yet drawn in this frame.
   (def reserved '())
   (def drawn '())
+  (def spare '())
   (def attempted '())
-  (def dense #f)
-  (defn start-gallery-frame! [w h page]
-    (start-type-frame! page)
-    (set! dense (or (not (equal? (canvas/backend) "gpu")) (> (* w h) 1380000)))
-    (let [stale (filter (fn [id] (not (member id drawn))) reserved)]
-      (unless (null? stale)
-        (for-each (fn [id] (canvas/release-image! id)) stale)
-        (set! reserved (filter (fn [id] (member id drawn)) reserved))
-        (set! attempted '()))
-      (set! attempted (filter (fn [id] (member id drawn)) attempted))
+  ;; On an uncached search, decoding a dozen PNGs and rasterizing all
+  ;; their titles in one frame stalls the entire grid. After spending 2 ms
+  ;; on new cards, defer the next one. Always paint existing and active cards.
+  (def owner #f)
+  (def last-query #f)
+  (def prior '())
+  (def shown '())
+  (def filtering #f)
+  (def pending #f)
+  (def spent 0)
+  (defn milliseconds []
+    (let [t (current-time)] (+ (* 1000 (time-second t)) (* .000001 (time-nanosecond t)))))
+  (defn start-gallery-frame! [tree s]
+    (let [same (eq? tree owner) query (list s.page s.category s.query)]
+      (set! filtering (and same (eq? s.page (car last-query))
+          (or pending (not (equal? query last-query))) (not (view/reduced-motion? tree))))
+      (set! prior (if same shown '()))
+      (set! owner tree)
+      (set! last-query query)
+      (set! shown '())
+      (set! pending #f)
+      (set! spent 0))
+    ;; Do not compete with newly visible titles for glyph uploads.
+    (start-type-frame! s.page (or filtering (exists cdr prior)))
+    (let [idle (filter (fn [id] (not (member id drawn))) reserved)]
+      (set! spare (reverse idle))
+      (set! reserved (append (filter (fn [id] (member id reserved)) drawn) idle))
+      (set! attempted (if (pair? spare) '()
+          (filter (fn [id] (member id drawn)) attempted)))
       (set! drawn '())))
-  (defn tile-image [i box]
-    (let [path (format (if dense "desktop-tiles/~a.png" "tiles/~a.png") i)]
-      (set! drawn (cons path drawn))
-      (unless (or (member path reserved) (member path attempted))
-        (if (canvas/retain-image! path)
-          (set! reserved (cons path reserved))
-          (set! attempted (cons path attempted))))
-      (if dense (canvas/image path box)
-        (canvas/shader-image path box "paper" '(1 1 1 1)))))
-  (defn art [d i w h]
+  (defn reveal [id tree node draw]
+    (let* [old (and id (assv id prior))
+        incoming (and id filtering (not old))]
+      (if (and incoming (>= spent 2.0) (eq? (view/interaction tree node) :idle))
+        (begin (set! pending #t) (view/animation-time :load-results))
+        (let* [start (and incoming (milliseconds))
+            time (and (or incoming (and old (cdr old))) (view/animation-time (list :show-card id)))
+            fade (and time (< time .085))]
+          (when id (set! shown (cons (cons id fade) shown)))
+          (if fade (canvas/opacity (+ .55 (* .45 (/ time .085))) draw) (draw))
+          (when start (set! spent (+ spent (max 0 (- (milliseconds) start)))))))))
+  (defn keep-tile [path]
+    (unless (member path drawn) (set! drawn (cons path drawn)))
+    (unless (or (member path reserved) (member path attempted))
+      (let reserve []
+        (cond
+          (when (canvas/retain-image! path) => (set! reserved (cons path reserved)))
+          (when (pair? spare)
+            => (let [old (car spare)]
+              (set! spare (cdr spare))
+              (unless (member old drawn)
+                (canvas/release-image! old)
+                (set! reserved (remove old reserved)))
+              (reserve)))
+          (else => (set! attempted (cons path attempted)))))))
+  (defn art [d i w h lift]
     (let* [scale (min (/ (- w 45) (v d 1)) (/ (- h 34) (v d 2)))
         tw (* scale (v d 1)) th (* scale (v d 2)) round (v d 3) r (if round (* .5 th) 6)
-        x (* .5 (- w tw)) y (* .5 (- h th)) box (layout/bounds x y tw th)]
+        x (* .5 (- w tw)) y (- (* .5 (- h th)) lift) box (layout/bounds x y tw th)]
       (canvas/opacity .16 (fn [] (guard (e [else #f]) (canvas/shadow (layout/bounds x (+ y 5) tw th) r 9 #x332848))))
       (rect x y tw th r #xffffff)
-      (canvas/with ([clip-rounded box r])
-        (tile-image i
-          (if round (layout/bounds (+ x (* .075 tw)) (+ y (* .075 th)) (* .85 tw) (* .85 th)) box)))))
-  (defn desk-tile [s d idx width ht]
+      (thumbnail i
+        (if round (layout/bounds (+ x (* .075 tw)) (+ y (* .075 th)) (* .85 tw) (* .85 th)) box)
+        (v d 1) keep-tile)))
+  ;; A search can move a design between virtual rows. Borrow the visible
+  ;; card's current bounds, including any scroll and unfinished movement.
+  ;; Slide the whole card so artwork, controls and hit targets travel together.
+  (defn result-motion [s key phase tile]
+    (let* [curve (and phase (motion/tween (+ .18 (* .007 phase)) :ease-out))
+        dy (if phase (+ 9 (* 1.5 phase)) 0)]
+      (view/shared (format "~a/~a" s.page key)
+        (view/slide #t [0 0 curve] [0 dy curve] tile))))
+  (defn desk-tile [s d idx width ht phase]
     (let* [built (starter-index d) saved (eq? s.page :saved) name (if built (ui-name s d) (v d 0))
         key (if built (format "starter~a" built) (v d 7)) pos (and built (memv built featured))
         dye (v dyes (mod (if pos (- (length featured) (length pos)) (or built idx)) 8))
         tall (+ ht 69)]
-      (view/size width tall
-        (row-stack key tall (list
-            (view/at 0 0 width tall
-              (tap :open name (list :desk :choose d) tall (fn [tree node w h]
-                  (frame s w h 18 (card s))
-                  (rect 1 1 (- w 2) (- ht 1) 17 dye)
-                  (rect 1 (- ht 18) (- w 2) 18 0 dye)
-                  (when built (art d built w ht))
-                  (start-title s (if (and saved s.fa) 43 16) (+ ht 22) name 15 (ink s) (- w (if saved 61 32)))
-                  (fitted-size s (design-stock d) 16 (+ ht 45) (- w 32) 12 (muted s) #f))))
-            (and (not built) (view/at 9 6 (- width 18) (- ht 12) (paper s :thumb (display-config s d "tile" -1) (- ht 12))))
-            (and saved (dock s width (- width 44) (+ ht 3) 38 36
-                (tool-icon s :menu "Design options" :desk-ellipsis (list :menu d) 36 #f))))))))
+      (result-motion s key phase
+        (view/size width tall
+          (row-stack key tall (list
+              (view/at 0 0 width tall
+                (tap :open name (list :desk :choose d) tall (fn [tree node w h]
+                    (reveal built tree node (fn []
+                        (frame s w h 18 (card s))
+                        (when (> (hover-level) 0)
+                          (canvas/opacity (* .78 (hover-level)) (fn []
+                              (rect 0 0 w h 18 (primary s)) (rect 1 1 (- w 2) (- h 2) 17 (card s)))))
+                        (rect 1 1 (- w 2) (- ht 1) 17 dye)
+                        (rect 1 (- ht 18) (- w 2) 18 0 dye)
+                        (when built (art d built w ht (if (view/reduced-motion? tree) 0 (* 3 (- (hover-level) (press-level))))))
+                        (start-title s (if (and saved s.fa) 43 16) (+ ht 22) name 15 (ink s) (- w (if saved 61 32)))
+                        (fitted-size s (design-stock d) 16 (+ ht 45) (- w 32) 12 (muted s) #f))))))
+              (and (not built) (view/at 9 6 (- width 18) (- ht 12) (paper s :thumb (display-config s d "tile" -1) (- ht 12))))
+              (and saved (dock s width (- width 44) (+ ht 3) 38 36
+                  (tool-icon s :menu "Design options" :desk-ellipsis (list :menu d) 36 #f)))))))))
   (defn desk-cards [s w docs]
     (let* [gap-x (if (< w 725) 13 19)
         cols (max 2 (exact (floor (/ (+ w gap-x) (if (< w 860) 200 227)))))
@@ -160,7 +217,7 @@
         (paint :empty 166 (fn [width h]
             (center (* .5 width) 84 (tr s (if (and (eq? s.page :saved) (null? s.library))
                   "Your saved designs will live here" "No matching designs")) 17 (muted s) width)))
-        (flow-grid s :cards w cols gap-x 19 (+ ht 69) docs (fn [d i width] (desk-tile s d i width ht))))))
+        (flow-grid s :cards w cols gap-x 19 (+ ht 69) docs (fn [d i width] (desk-tile s d i width ht 0))))))
   (defn desk-header [s w]
     (let* [home (eq? s.page :home) saved (eq? s.page :saved)
         name (if home "Home" (if saved "Saved" (if (equal? s.category "All") "Templates" s.category)))
@@ -168,22 +225,28 @@
         search (min 400 (* w .46)) x (- w action-width 10 search)]
       (row-stack :header 92 (list
           (dock s w 0 25 (- x 8) 44 (dlabel s :name name 44 (if (< w 700) 24 29)))
-          (dock s w x 26 search 42
-            (row-stack :finder 42 (list
-                (paint :surface 42 (fn [width height]
-                    (frame s width height 21 (card s))
-                    (icon :desk-search (dxy s width 21) 21 17 (muted s))))
-                (dock s search 30 1 (- search 43) 40
-                  (view/themed (theme/derive (desktop-controls s) (list :color :outline (card s)))
-                    ((if s.focus-search view/autofocus (fn [field] field))
-                      (view/field :search (tr s (if saved "Search designs" "Search templates")) s.query (fn [str] (list :query str)))))))))
+          (animated :search-light 92 (fn [tree node width height]
+              (let [field (view/focused tree)]
+                (feedback tree node
+                  (if (and field (not s.panel) (eq? (view/node-key field) :search)) :focus :idle)
+                  (fn [level depth]
+                    (when (> level 0)
+                      (canvas/opacity (* .14 level)
+                        (fn [] (rect (- (left-place s w x search) 5) 21 (+ search 10) 52 26 (primary s))))))))))
+          (dock s w (- x 2) 24 (+ search 4) 46
+            (view/themed (theme/derive (desktop-controls s) '(space ring 2)
+                (list :color :hover (card s)) (list :color :pressed (card s)))
+              ((if s.focus-search view/autofocus (fn [field] field))
+                (search-field s :search (tr s (if saved "Search designs" "Search templates"))
+                  s.query (fn [str] (list :query str))))))
           (dock s w (- w action-width) 26 action-width 42
             (if home (chip s :device s.profile :desk-printer '(desk printer) 42 :pill)
               (chip s :new "New label" :desk-plus '(stock create) 42 :main)))))))
   ;; Use a fixed-height virtual list on large collections. Only visible rows
   ;; participate in layout, motion, hit testing and texture lookup.
-  (defn collection-grid [s key w h docs]
-    (let* [gx (if (< w 725) 13 19)
+  (defn collection-grid [s w h docs]
+    (let* [key (format "result-~a-~a-~a" s.page s.category s.query)
+        gx (if (< w 725) 13 19)
         cols (max 2 (exact (floor (/ (+ w gx) (if (< w 860) 200 227)))))
         card-w (/ (- w (* gx (- cols 1))) cols)
         ht (min 168 (max 125 (round (* .64 card-w))))
@@ -199,15 +262,17 @@
                   (row-stack :tiles stride
                     (map (fn [j]
                         (let* [idx (+ offset j) d (v all idx)
-                            tile (desk-tile s d idx card-w ht)]
+                            ;; Buffer rows mount during scrolling. They must
+                            ;; arrive at rest, just outside the viewport.
+                            phase (and (< (* i stride) h) (min 6 (+ i j)))
+                            tile (desk-tile s d idx card-w ht phase)]
                           (dock s w (* j (+ card-w gx)) 0 card-w (- stride 19)
-                            (if (equal? "" s.query) tile
-                              (view/transition (motion/tween .15 :ease-out)
-                                (view/enter-from 0 7 (motion/tween .16 :ease-out) tile))))))
+                            tile)))
                       (iota (min cols (- n offset)))))))
               stride))))))
   (defn desktop-gallery [s w h]
     (let* [rail (sidebar-width w) outer (- w rail) pad (if (< outer 840) 24 38) inner (- outer (* 2 pad) 10)
+        body-height (max 120 (- h 128 (if s.list-mode 54 0)))
         home (eq? s.page :home) first (and home (equal? "" s.query))
         docs (if first (map (fn [i] (list-ref starters i)) featured) (visible s))]
       (row-stack :library h (list
@@ -218,8 +283,7 @@
                     (list-column :catalog 0 (list
                         (row-stack :heading 92 (list (view/at 0 0 inner 92 (desk-header s inner))))
                         (and s.list-mode (dlabel s :choose "Choose a template for your list" 54 21))
-                        (collection-grid s (format "result-~a-~a-~a" s.page s.category s.query) inner
-                          (max 120 (- h 128 (if s.list-mode 54 0))) docs))))))
+                        (collection-grid s inner body-height docs))))))
               (view/content-padding pad 2 (+ pad 10) 34
                 (view/scroll-view (format "browse-~a-~a" s.page s.category)
                   (list-column :browse 0 (list
@@ -231,5 +295,8 @@
                             (dock s inner 0 22 (- inner 158) 46 (dlabel s :featured "Featured templates" 46 21))
                             (dock s inner (- inner 145) 25 145 40 (chip s :all "View all" (if s.fa :desk-arrow-left :desk-arrow-right) '(tab templates) 40 :link)))))
                       (and s.list-mode (dlabel s :choose "Choose a template for your list" 54 21))
-                      (desk-cards s inner docs)))))))))))
+                      (if first (desk-cards s inner docs)
+                        (row-stack :matches body-height
+                          (list (view/at (if s.fa -16 0) 0 (+ inner 16) body-height
+                              (collection-grid s inner body-height docs)))))))))))))))
 )

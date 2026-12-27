@@ -14,7 +14,9 @@ The harness exercises all nine printer profiles, 44 fonts, 144 schematic symbols
 
 ## 2.0.3 artwork and Windows upgrade
 
-The GPU renderer now also checks every symbol, ornament and the Nidec crop over black. Any white pixel from a rectangular stamp background fails the test. The original Nidec packet remains the reference. To rebuild both thumbnail sets use the same isolated project setup as above with `gallery.moi` as its entry point. Copy the 145 numbered outputs from the SpoolGallery203 data root into `assets/tiles`. Build again with `tiles.moi` and copy the SpoolGalleryBuild results into `assets/desktop-tiles`.
+The GPU renderer now also checks every symbol, ornament and the Nidec crop over black. Any white pixel from a rectangular stamp background fails the test. The original Nidec packet remains the reference. To rebuild the thumbnails and launcher icons, use the same isolated GPU project with [gallery.moi](gallery.moi) as its entry point. On Windows run [install-art.ps1](install-art.ps1) after the host reports 145 tiles. On another host, pass the path to the SpoolGalleryAA data directory as `-Source`. The script installs three sizes of transparent ink previews, the multi-resolution Windows ICO and the density-specific PNGs. The launcher and the in-app logo use the same [vector drawing](../assets/icons/spool-mark.svg).
+
+The renderer check verifies ink, paper and partial coverage across 435 thumbnails and five logo heights. Review the wide gallery, English search and Farsi search screenshots at native resolution. Click the magnifying glass in both directions. The caret and the full pill outline should appear together. The sidebar selection should glide and settle. With reduced motion enabled it should switch immediately.
 
 Run `./verification/windows-launch.ps1` from a Visual Studio Developer PowerShell with the Windows SDK installed. It compiles the startup logic with Shell folder queries redirected to temporary folders. It checks a filename collision, rollback after a failed launch, exact shortcut targets, arguments, working directories, custom icons and a legacy relaunch.
 
@@ -63,3 +65,17 @@ Use an isolated copy with a separate app ID and empty store. Use the same Androi
 ## GPU screenshot suite
 
 Run `python tool/gpu_screenshots.py PATH_TO_PREPARED_SDK` once on the isolated GPU SDK. It changes only the test runner and its screenshot capture target. Use `moi test . --screenshots` on a machine with a working GPU. These reference images are Windows Direct3D 12 captures. For Linux copy the tests to a separate disposable project with the same version of Spool and use `--update-baselines` there once, inspect the output, then run again without that flag. Different font and graphics backends can produce different edge pixels. A repeat pass verifies consistency within the renderer. It cannot establish cross-platform visual equivalence.
+
+## Desktop search motion
+
+Use [search.moi](search.moi) as the scratch entry point in a hardware GPU build on Windows or Linux. It drives 23 successive query changes on Templates and Home in English, then Templates in Farsi, including backspacing, zero results and clearing the field. The model and grid are the ordinary Spool implementation. Each change is five simulated frames apart. Watch for `PASS desktop search`.
+
+The query time covers filtering, layout, drawing and command submission for the first frame of a change. The motion time covers subsequent frames. Intervals measure time between paint callbacks. They include host scheduling and can vary with display refresh rate, compositing and system load. None of these numbers measures input-to-photon latency or the time until every thumbnail has appeared. Compare repeated runs on the same backend with the same workload.
+
+The UI suite checks moving card hit targets, reversing an unfinished search, English and Farsi positions, reduced motion, and virtualized results after scrolling. For a manual check, type `nidec` into Home, backspace while the card moves and clear the query. Repeat in Templates after scrolling. Inspect the first and last cards in each row, and try clicking a result before it settles.
+
+## Standalone desktop layer trial
+
+Run `python verification/layers/prepare.py` from Spool2, then enter `.local/LayerDemo`. It uses the same desktop editor canvas and gesture handlers as the application and runs with the separate ID `studio.spool.layertrial`. Run `moi fmt .`, `moi fmt . --check`, `moi lint . --check`, `moi check .`, and `moi test .`. Run `moi test . --screenshots --update-baselines` inside the scratch copy only, review the trial screenshot, then run `moi test . --screenshots`. Use the hardware-only desktop SDK and build commands in the main README. This trial has no library, draft, update or print operations.
+
+Start with Circle selected and drag across the text. Proposed is the behavior now used by the desktop app. The ring moves and the lettering stays in place. Reset, choose Current to simulate the old behavior and repeat. The lettering moves. Switch back to Proposed and try a click, a four-pixel drag, dragging outside the selection, Alt-click, locked layers, resizing, Undo and Redo. Reset keeps the chosen mode. All edits are temporary.

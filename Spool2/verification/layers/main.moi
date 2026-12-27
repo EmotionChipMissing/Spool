@@ -1,0 +1,35 @@
+(import
+  moi
+  moi/canvas
+  moi/view
+  moi/window
+  moi/layout
+  moi/display
+  spool-host:host
+  (open app/stage)
+  (open app/trial))
+(defn place! []
+  (let* [window (window/primary) monitor (display/usable-bounds (window/display-id window))
+      w (exact (floor (min 1024 (- (layout/width monitor) 72))))
+      h (exact (floor (min 718 (- (layout/height monitor) 72))))]
+    (window/title! window "Spool  ·  Layer test")
+    (window/minimum-size! window (min w 720) (min h 524))
+    (window/resize! window w h)
+    (window/move! window (exact (floor (+ (layout/x monitor) (* .5 (- (layout/width monitor) w)))))
+      (exact (floor (+ (layout/y monitor) (* .5 (- (layout/height monitor) h))))))))
+(defevent handle [state e]
+  (on :start []
+    => (begin
+         (unless (canvas/accelerated?) (moi/request-quit!))
+         (place!)
+         (view/pointer-theme! track-stage-press!)
+         state))
+  (on :native-service [:os "modifier" key]
+    => (trial-event state (list :modifier (equal? key "alt"))))
+  (on :native-service [:os "key" action]
+    => (case (string->symbol action)
+         [(undo redo) (trial-event state (list (string->symbol action)))]
+         [else state]))
+  (else => (trial-event state e)))
+(view/run-viewport trial-start handle
+  (fn [state viewport safe] (host/service :os "[]" (trial-screen state viewport))))

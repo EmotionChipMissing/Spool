@@ -19,6 +19,7 @@
   (open app/workshop)
   (open app/render)
   (open app/geometry)
+  (open app/stage)
   (open app/upgrade)
   (open app/model)
   (open app/screen))
@@ -94,7 +95,10 @@
   (on :peek [d]
     => (update s (list :open d)))
   (on :stage [kind x y dx dy k]
-    => (if s.ink-mode (pen-event s kind x y dx dy) (gesture-result s kind x y dx dy k)))
+    => (cond
+         (when s.ink-mode => (pen-event s kind x y dx dy))
+         (when (desktop?) => (desktop-gesture s kind x y dx dy k))
+         (else => (gesture-result s kind x y dx dy k))))
   (on :start []
     => (if (not (canvas/accelerated?))
          (begin (moi/log-line "Spool requires a hardware GPU.") (moi/request-quit!) s)
@@ -102,6 +106,7 @@
         ;; Reserve the single shared roll texture for this app session.
         ;; Automatic caching is the fallback on a renderer without a reservation.
         (size-desktop!)
+           (when (desktop?) (view/pointer-theme! track-stage-press!))
            (canvas/retain-image! "roll.png")
            (moi/with-effects (update-start (document-resume (restore))) (moi/after :picker .1) (moi/after :enter .04) (moi/after :check-updates 1.4)))))
   (on :timer [:enter _]

@@ -9,14 +9,90 @@
   moi-imaging:imaging
   (open app/model)
   (open app/render))
+;; Resolve the high resolution GPU render once at build time. Store ink
+;; coverage as alpha, leaving the paper outline to the live canvas.
+(defn resolve [pixels width height factor mark]
+  (let* [stride (* width factor 4) samples (* factor factor)
+      out (make-bytevector (* width height 4) 0)]
+    (do ([y 0 (+ y 1)]) ((= y height))
+      (do ([x 0 (+ x 1)]) ((= x width))
+        (let [p (* 4 (+ x (* width y))) sum 0]
+          (do ([j 0 (+ j 1)]) ((= j factor))
+            (let [start (+ (* stride (+ (* y factor) j)) (* x 4 factor))]
+              (do ([k start (+ k 4)]) ((= k (+ start (* factor 4))))
+                (set! sum (+ sum (- 255 (bytevector-u8-ref pixels k)))))))
+          (let [alpha (div (+ sum (div samples 2)) samples)]
+            (if mark
+              (begin
+                (for-each (fn [c bg ink]
+                    (bytevector-u8-set! out (+ p c)
+                      (div (+ 127 (* (- 255 alpha) bg) (* alpha ink)) 255)))
+                  '(0 1 2) '(200 181 255) '(29 24 44))
+                (bytevector-u8-set! out (+ p 3) 255))
+              (bytevector-u8-set! out (+ p 3) alpha))))))
+    (canvas/make-bitmap width height out)))
+;; OpenGL displays the rotated paper illustration without the custom
+;; sampler. Downsample its straight-alpha source in premultiplied space.
+(defn roll [factor]
+  (let* [source (imaging/decode (canvas/asset-bytes "roll.png") 2097152)
+      bytes (canvas/bitmap-rgba source) box (canvas/image-size source)
+      w (exact (layout/width box)) h (exact (layout/height box))
+      width (div w factor) height (div h factor)
+      samples (* factor factor) out (make-bytevector (* width height 4) 0)]
+    (do ([y 0 (+ y 1)]) ((= y height))
+      (do ([x 0 (+ x 1)]) ((= x width))
+        (let [p (* 4 (+ x (* width y))) a 0 r 0 g 0 b 0]
+          (do ([j 0 (+ j 1)]) ((= j factor))
+            (do ([i 0 (+ i 1)]) ((= i factor))
+              (let* [k (* 4 (+ (* x factor) i (* w (+ (* y factor) j))))
+                  opacity (bytevector-u8-ref bytes (+ k 3))]
+                (set! a (+ a opacity))
+                (set! r (+ r (* opacity (bytevector-u8-ref bytes k))))
+                (set! g (+ g (* opacity (bytevector-u8-ref bytes (+ k 1)))))
+                (set! b (+ b (* opacity (bytevector-u8-ref bytes (+ k 2))))))))
+          (when (> a 0)
+            (bytevector-u8-set! out p (div r a))
+            (bytevector-u8-set! out (+ p 1) (div g a))
+            (bytevector-u8-set! out (+ p 2) (div b a))
+            (bytevector-u8-set! out (+ p 3) (div (+ a (div samples 2)) samples))))))
+    ;; Linear filtering interpolates RGB independently of alpha on
+    ;; OpenGL. Extend the visible color by one texel without changing
+    ;; coverage. This avoids a dark contour against the lavender banner.
+    (do ([y 1 (+ y 1)]) ((>= y (- height 1)))
+      (do ([x 1 (+ x 1)]) ((>= x (- width 1)))
+        (let [p (* 4 (+ x (* width y)))]
+          (when (zero? (bytevector-u8-ref out (+ p 3)))
+            (let [best 0 source p]
+              (do ([j -1 (+ j 1)]) ((> j 1))
+                (do ([i -1 (+ i 1)]) ((> i 1))
+                  (let* [q (+ p (* 4 (+ i (* j width))))
+                      a (bytevector-u8-ref out (+ q 3))]
+                    (when (> a best) (set! best a) (set! source q)))))
+              (when (> best 0) (bytevector-copy! out source out p 3)))))))
+    (canvas/make-bitmap width height out)))
 (defn prepare []
-  (let [root (files/open-root "SpoolGallery203") i 0]
+  (let [root (files/open-root "SpoolGalleryAA") i 0]
+    (defn write-png [name img]
+      (files/write-bytes! root (string-append name ".png") (imaging/encode img :png)))
+    (write-png "roll-192" (roll 3))
+    (write-png "roll-288" (roll 2))
+    (for-each (fn [n]
+        (let* [factor (min 12 (div 1024 n)) side (* factor n)
+            img (canvas/render-to-bitmap side side (fn []
+                (canvas/rectangle (layout/bounds 0 0 side side) #xffffff)
+                (canvas/scale (/ side 512.0) (/ side 512.0)
+                  (fn [] (canvas/svg "icons/spool-mark.svg" (layout/bounds 92 118 330 274) 0)))))]
+          (write-png (format "icon-~a" n) (resolve (canvas/bitmap-rgba img) n n factor #t))))
+      '(16 20 24 28 32 36 40 44 48 56 60 64 72 80 96 120 128 144 160 192 256 512))
     (for-each (fn [doc]
         (let* [w (* 8 (v doc 1)) h (* 8 (v doc 2))
-            img (canvas/render-to-bitmap w h (fn []
-                (canvas/rectangle (layout/bounds 0 0 w h) #xffffff)
-                (draw-document doc #f)))]
-          (files/write-bytes! root (format "~a.png" i) (imaging/encode img :png)))
+            img (canvas/render-to-bitmap (* w 3) (* h 3) (fn []
+                (canvas/rectangle (layout/bounds 0 0 (* w 3) (* h 3)) #xffffff)
+                (canvas/scale 3 3 (fn [] (draw-editor doc #f 3)))))
+            pixels (canvas/bitmap-rgba img)]
+          (write-png (format "~a" i) (resolve pixels w h 3 #f))
+          (write-png (format "medium-~a" i) (resolve pixels (div (* w 3) 4) (div (* h 3) 4) 4 #f))
+          (write-png (format "small-~a" i) (resolve pixels (div w 2) (div h 2) 6 #f)))
         (set! i (+ 1 i))) starters)
     (moi/log-line (format "Prepared ~a gallery tiles" i))))
 (defevent next [s event]

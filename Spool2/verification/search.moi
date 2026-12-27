@@ -1,0 +1,63 @@
+;; Use as the entry point of an isolated desktop renderer build.
+;; Exercise real layout, cache and draw calls. Timings are local diagnostic
+;; data. Preparation and submission do not include presentation by the OS.
+(import
+  moi
+  moi/view
+  moi/motion
+  moi/layout
+  (open app/model)
+  (open app/screen))
+(def queries '#("r" "re" "res" "resi" "resis" "res" "r" "" "n" "ni" "nid" "nidec" "n" "" "zzzzzz" "" "a" "an" "ant" "" "rf" "r" ""))
+(def modes '((templates #f) (home #f) (templates #t)))
+(def frame 0)
+(def current-tree #f)
+(def previous-time #f)
+(def intervals '())
+(def changes '())
+(def draws '())
+(defn millis []
+  (let [t (current-time)] (+ (* 1000 (time-second t)) (* .000001 (time-nanosecond t)))))
+(defn report [label samples]
+  (let* [sorted (list-sort < samples) n (length sorted)]
+    (moi/log-line (format "~a ~a ms n=~a p50=~a p95=~a max=~a"
+        (car modes) label n (list-ref sorted (div n 2)) (list-ref sorted (div (* 95 n) 100)) (car (reverse sorted))))))
+(defn exercise [bounds]
+  (unless (null? modes)
+    (let* [start (millis) cursor (- frame 20)
+        change (and (>= cursor 0) (zero? (mod cursor 5)) (< (div cursor 5) (vector-length queries)))
+        install (fn [q]
+          (let* [s (Studio-update initial {.page (caar modes) .fa (cadar modes) .loaded #t .query q})]
+            (view/reconcile! current-tree (screen s bounds bounds) bounds)))]
+      (when (= frame 0)
+        (set! current-tree (view/make-tree))
+        (install "")
+        (view/advance! current-tree 1.0))
+      (when (>= cursor 0)
+        (set! intervals (cons (- start previous-time) intervals)))
+      (set! previous-time start)
+      (when change (install (vector-ref queries (div cursor 5))))
+      (view/advance! current-tree .016667)
+      (view/draw-frame! current-tree bounds .016667)
+      (when (>= cursor 0)
+        (if change (set! changes (cons (- (millis) start) changes))
+          (set! draws (cons (- (millis) start) draws))))
+      (set! frame (+ frame 1))
+      (when (>= cursor (+ (* 5 (vector-length queries)) 14))
+        (report "query" changes)
+        (report "motion" draws)
+        (report "interval" intervals)
+        (set! intervals '()) (set! changes '()) (set! draws '())
+        (set! modes (cdr modes))
+        (set! frame 0)
+        (when (null? modes) (moi/log-line "PASS desktop search"))))))
+(defevent next [s event]
+  (on :start []
+    => (moi/with-effects s (moi/after :test .15)))
+  (on :timer [:test _]
+    => 1)
+  (else => s))
+(view/run 0 next (fn [s]
+    (view/animate :drive s (motion/tween 45 :linear)
+      (view/paint-local [tree node w h] (view/spacer :probe)
+        (when (= s 1) (exercise (layout/bounds 0 0 1280 874)))))))

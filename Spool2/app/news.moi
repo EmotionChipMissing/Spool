@@ -2,13 +2,14 @@
   (export news-dialog)
   (import
     (open app/model)
+    (open app/desktheme)
     (open app/style)
     moi/view
     moi/canvas
     moi/layout)
 
   ;; Keep notes in the installed app so they match the build even offline.
-  (def notes-version "2.0.3")
+  (def notes-version "2.0.4")
 
   (defn star [x y r]
     (canvas/translate x y (fn []
@@ -31,7 +32,7 @@
           (star (* .91 w) 71 8)
           (star (* .87 w) 29 4)))))
   (defn highlights [s w]
-    (let [narrow (< w 302)]
+    (let [narrow (< w 302) desktop (desktop?)]
       (list-column :notes 0 (list
           (cover)
           (gap :after-cover 10)
@@ -40,14 +41,22 @@
               (rect (if s.fa 0 (- width 70)) 9 70 30 15 (tint s))
               (center (if s.fa 35 (- width 35)) 24 notes-version 14 (accent s) 60)))
           (paint :intro 32 (fn [width h]
-              (title 0 16 (if s.fa "خط‌کش‌های دقیق‌تر" "Clearer rulers") 16 (ink s) width)))
-          (small s :once (if s.fa "خط‌کش‌ها بیرون برچسب قرار می‌گیرند." "Scales sit outside the label."))
-          (small s :revisit (if s.fa "اعداد روی کاغذ گرد هم خوانا هستند." "Read both axes on round paper."))
+              (title 0 16 (if desktop
+                  (if s.fa "جابه‌جایی لایه‌ها" "Overlapping layers")
+                  (if s.fa "پیش‌نمایش واضح‌تر" "Sharper previews")) 16 (ink s) width)))
+          (small s :once (if desktop
+              (if s.fa "لایهٔ انتخابی را با ماوس بکشید." "Drag the selected layer.")
+              (if s.fa "لبه‌های نمادها صاف‌تر شده‌اند." "Icons have smoother edges.")))
+          (small s :revisit (if desktop
+              (if s.fa "با Alt و کلیک بین لایه‌ها بروید." "Alt-click to cycle through layers.")
+              (if s.fa "جزئیات الگوها را بهتر ببینید." "See finer details in templates.")))
           (gap :before-layout 12)
           (paint :type 32 (fn [width h]
-              (title 0 16 (if s.fa "نمادهای برداری" "Vector artwork") 16 (ink s) width)))
-          (small s :pick (if s.fa "نمادها با بزرگ‌نمایی واضح می‌مانند." "Symbols stay sharp as you zoom."))
-          (small s :filter (if s.fa "زمینهٔ شفاف متن را نمی‌پوشاند." "Clear backgrounds keep text visible."))))))
+              (title 0 16 (if s.fa "جست‌وجوی الگوها" "Template search") 16 (ink s) width)))
+          (small s :pick (if desktop
+              (if s.fa "هر الگو جداگانه جابه‌جا می‌شود." "Each result glides into place.")
+              (if s.fa "روی ذره‌بین بزنید و تایپ کنید." "Tap the search icon to type.")))
+          (small s :filter (if s.fa "کادر جست‌وجو کامل روشن می‌شود." "The full search box highlights."))))))
   (defn news-dialog [s available-width available-height]
     (let* [w (max 1 (min 394 (- available-width 32)))
         h (max 1 (min 460 (- available-height 24)))

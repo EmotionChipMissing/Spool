@@ -9,9 +9,12 @@
     controls element pager page-frame animated
     paper bar-label mini-btn small hstack
     start-type-frame! font hero-picture start-title start-text
-    scroll-inset fitted-size)
+    scroll-inset fitted-size spool-mark thumbnail begin-feedback!
+    hover-level press-level search-field screen-image)
   (import
+    (open app/feedback)
     (open app/geometry)
+    (open app/stage)
     (open app/render)
     moi/text
     moi/system
@@ -62,10 +65,10 @@
   (def ready '())
   (def budget 0)
   (def warm-page #f)
-  (defn start-type-frame! [page]
+  (defn start-type-frame! [page defer]
     (when warm-linux?
       (unless (eq? page warm-page) (set! ready '()) (set! warm-page page))
-      (set! budget 3)))
+      (set! budget (if defer 0 3))))
   (defn prime-type [px fill text file weight]
     (when (and warm-linux? (> budget 0) (< (string-length text) 72))
       (let [other (case fill
@@ -126,10 +129,30 @@
   (defn paint [key h draw]
     (animated key h (fn [tree node w height] (draw w height))))
   (defn gap [key h] (view/size #f h (view/spacer key)))
+  (defn spool-mark [x y fill]
+    ;; Integer physical bounds let Moi snap the mask without a second
+    ;; filter pass. This also applies at fractional desktop scaling.
+    (let* [scale (canvas/display-scale) w (/ (round (* 36 scale)) scale)
+        h (/ (round (* 30 scale)) scale)]
+      (canvas/svg "icons/spool-mark.svg" (layout/bounds x (- y (* .5 h)) w h) fill)))
+  (defn search-field [s key label query change & compact]
+    (view/corner-radius 21
+      (view/field-content
+        (and (not (and (pair? compact) (car compact)))
+          (view/size 38 36 (paint :magnifier 36 (fn [w h] (icon :desk-search (* .5 w) (* .5 h) 17 (weak s))))))
+        #f (view/field key label query change))))
   (defn press [tree node w h draw]
-    (let [p (eq? :pressed (view/interaction tree node))]
-      (canvas/opacity (if (not (view/node-enabled? node)) .38 (if p .77 1))
-        (fn [] (canvas/translate 0 (if p 1.5 0) (fn [] (draw tree node w h)))))))
+    (let [state (view/interaction tree node)]
+      (feedback tree node state (fn [glow depth]
+          (let* [z (if (view/reduced-motion? tree) 0 depth)
+              shift (* z (min 1.8 (* .036 h)))]
+            (parameterize ([hover-level glow] [press-level z])
+              (canvas/opacity (if (eq? state :disabled) .38 (- 1 (* .14 (max 0 depth))))
+                (fn []
+                  (canvas/translate 0 shift (fn [] (draw tree node w h)))
+                  (when (eq? state :focus)
+                    (let [c (theme/color (view/node-theme node) :focus)]
+                      (rect (* .27 w) (- h 3) (* .46 w) 2 1 c)))))))))))
   (defn tap [key label event h draw]
     (view/size #f h (view/paint-local [tree node w height] (view/button key label event)
         (press tree node w height draw))))
@@ -137,18 +160,26 @@
     (tap key label event 52 (fn [tree node w h]
         (let [main (eq? style :main) warn (eq? style :danger)]
           (rect 0 2 w (- h 4) 18 (if main (if s.night #xc8b6ff brand) (tint s)))
+          (when (> (hover-level) 0)
+            (canvas/opacity (* .15 (hover-level)) (fn []
+                (rect 0 2 w (- h 4) 18 (canvas/linear-gradient :vertical #xffffff #xb7a3ff)))))
           (center (* w .5) (* h .5) label 16 (if main (if s.night brand #xffffff)
               (if warn (danger s) (ink s))) (- w 20))))))
   (defn action [s key label event] (button s key label event :main))
   (defn round-button [s key name label event]
     (view/size 46 48
       (tap key label event 48 (fn [tree node w h]
-          (when (eq? :pressed (view/interaction tree node)) (ball 23 24 20 (tint s)))
+          (when (> (hover-level) 0)
+            (canvas/opacity (hover-level) (fn [] (ball 23 24 20 (tint s)))))
           (icon name 23 24 22 (ink s))))))
   (defn mini-btn [s key label event active]
-    (tap key label event 46 (fn [tree node w h]
-        (rect 0 4 w 38 16 (if active #xd2c1ff (tint s)))
-        (center (* .5 w) 23 label 14 (if active brand (ink s)) (- w 10)))))
+    (view/animate :choice (if active 1 0) (motion/tween .16 :ease-out)
+      (tap key label event 46 (fn [tree node w h]
+          (let* [p (view/animated node :choice) inset (* 4 (- 1 p))]
+            (rect 0 4 w 38 16 (tint s))
+            (when (> p 0) (canvas/opacity p
+                (fn [] (rect inset 4 (- w (* 2 inset)) 38 16 #xd2c1ff))))
+            (center (* .5 w) 23 label 14 (if active brand (ink s)) (- w 10)))))))
   (defn list-column [key spacing els] (apply view/column key spacing :center (filter values els)))
   (defn hstack [key spacing els] (apply view/row key spacing :center (filter values els)))
   (defn row-stack [key h els] (view/size #f h (apply view/stack key :left :start (filter values els))))
@@ -237,12 +268,38 @@
         (list (view/at 16 0 (- w 32) 60 header)
           (view/at 0 60 w rest (scroll-inset 4 18 (view/scroll-view (if (null? scroll) :body (car scroll)) content)))
           (and footer (view/at 16 (- h foot) (- w 32) foot footer))))))
+  (defn screen-image [path box]
+    ;; OpenGL has the built-in size-aware PNG path. Supplying a custom
+    ;; shader on that backend would lock the image at full resolution.
+    (if (equal? (canvas/backend) "gpu")
+      (canvas/shader-image path box "paper" '(1 1 1 1))
+      (canvas/image path box)))
   (defn hero-picture [x y size]
-    (canvas/fitted-image "roll.png" (layout/bounds x y size size) :contain))
+    (let* [pixels (* size (canvas/display-scale))
+        path (cond
+          (when (equal? (canvas/backend) "gpu") => "roll.png")
+          (when (<= pixels 230) => "roll-192.png")
+          (when (<= pixels 355) => "roll-288.png")
+          (else => "roll.png"))]
+      (screen-image path (layout/bounds x y size size))))
+  ;; Pick the source against physical pixels. A large window can still
+  ;; contain small cards, and a compact HiDPI window can need full detail.
+  (defn thumbnail [i box width-mm remember]
+    (let* [density (/ (* (layout/width box) (canvas/display-scale)) width-mm)
+        ;; Sample the closest mip on OpenGL. The custom GPU filter can
+        ;; integrate a larger footprint, preserving thin strokes in motion.
+        filtered (equal? (canvas/backend) "gpu")
+        folder (cond
+          (when (<= density (if filtered 3.1 4.6)) => "desktop-tiles")
+          (when (<= density (if filtered 4.6 6.6)) => "medium-tiles")
+          (else => "tiles"))
+        path (format "~a/~a.png" folder i)]
+      (when remember (remember path))
+      (screen-image path box)))
   (defn skin [s d w h r]
     (let [finish (finish-of (design-stock d))]
       (case finish
-        [(1 2 4 5) (canvas/image (format "stock/~a.png" finish) (layout/bounds 0 0 w h))]
+        [(1 2 4 5) (screen-image (format "stock/~a.png" finish) (layout/bounds 0 0 w h))]
         [(3)
           ;; The center stays translucent. Draw the film before the ink.
           (let* [edge (max 1 (* .014 (min w h))) inner (- (min w h) (* 2 edge))]
@@ -310,21 +367,20 @@
             (when (v drag 3) (canvas/line 0 (v drag 3) w (v drag 3) (/ 1.4 k) #xef518e))
             (distances (v drag 4) (+ (v a 3) (/ (v a 5) 2)) #t k)
             (distances (v drag 5) (+ (v a 2) (/ (v a 4) 2)) #f k))))))
-  (defn paper [s key config h]
+  (defn paper [s key config h & editor-width]
     (let* [editing (eq? key :label) proof (eq? key :proof) doc (v config 1)
+        mouse (and editing smooth-ui? (pair? editor-width) (not s.ink-mode))
+        margin (if editing (if s.rulers 32 (if s.zoom 8 28)) 10)
+        zoom (if editing s.zoom-factor 1)
         frame #f
-        gesture (fn [e]
-          (and frame (if (eq? (car e) :cancel) '(stage cancel 0 0 0 0 1)
-              (let* [dx (if (pair? (cdddr e)) (list-ref e 3) 0)
-                  dy (if (pair? (cdddr e)) (list-ref e 4) 0) k (v frame 2)]
-                (list :stage (car e) (/ (- (cadr e) dx (v frame 0)) k)
-                  (/ (- (caddr e) dy (v frame 1)) k) (/ dx k) (/ dy k) k)))))
+        gesture (fn [e] (stage-event mouse frame e))
         painter (view/size #f h (view/paint-local [tree node width height] (view/spacer key)
-            (let* [f (stage-box doc width height (if editing (if s.rulers 32 (if s.zoom 8 28)) 10) (if editing s.zoom-factor 1))
+            (let* [f (stage-box doc width height margin zoom)
+                state (if mouse (preview-motion s tree node f) s)
                 k (v f 2) w (v f 3) dh (v f 4) b (view/node-bounds node)
                 r (if (v doc 3) (/ w 2) (min 12 (* .05 (min w dh))))]
               (when editing
-                (set! frame (vector (+ (layout/x b) (v f 0)) (+ (layout/y b) (v f 1)) k)))
+                (set! frame (vector b f)))
               (guard (e [else (center (/ width 2) (/ height 2) (tr s "Check the label artwork.") 14 (danger s) width)])
                 (canvas/with ([clip-rounded (layout/bounds 0 0 width height) 0] [translate (v f 0) (v f 1)] [scale k k])
                   (when (and editing (not (= 3 (finish-of (design-stock doc)))))
@@ -334,12 +390,17 @@
                       (begin
                         (skin s doc w dh r)
                         (when (and editing s.grid) (grid-lines w dh k))
-                        (draw-editor doc (and editing s.drag) (if (and editing smooth-ui?) k 1))
+                        (draw-editor doc (and editing state.drag) (if (and editing smooth-ui?) k 1))
                         (when (and editing s.ink-mode)
                           (draw-ink-path (reverse s.ink-path) w dh (v s.tool-values 0) 0)))))
-                  (when editing (focus-layer s w dh k (view/root-animation tree :guide-progress))))
+                  (when editing (focus-layer state w dh k (view/root-animation tree :guide-progress))))
                 (when (and editing s.rulers)
                   (canvas/with ([clip-rounded (layout/bounds 0 0 width height) 0])
                     (scales s f width height)))))))]
-      (if editing (view/on-pinch (fn [ratio ox oy x y] (list :magnify ratio))
-          (view/gestures gesture painter)) painter))))
+      (if editing
+        (let [active (view/on-pinch (fn [ratio ox oy x y] (list :magnify ratio))
+              (view/gestures gesture painter))]
+          (if mouse
+            (stage-cursors s active (stage-box doc (car editor-width) h margin zoom) (car editor-width) h)
+            active))
+        painter))))

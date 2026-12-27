@@ -140,7 +140,7 @@
                 (round-button s :layers :layers (tr s "Layers") '(panel layers))
                 (round-button s :zoom (if s.zoom :shrink :zoom) (tr s "Zoom") '(zoom)))))
           (view/at 0 108 w area (paint :mat area (fn [w h] (rect 0 0 w h 0 (tint s)))))
-          (view/at 0 108 w area (paper s :label (display-config s s.doc "edit" s.pick) area))
+          (view/at 0 108 w area (paper s :label (display-config s s.doc "edit" s.pick) area w))
           (view/at 0 (+ area 108) w 30
             (paint :tip 30 (fn [w h]
                 (center (* .5 w) 15
