@@ -141,6 +141,144 @@ static bool streamJob(const char *data,int n,Uint64 until,Stopped stopped,void *
 }
 #undef CLOSE_PRINT_SOCKET
 
+// Called before the Moi model opens its library. 2.0.0-2.0.2 start next.exe.
+// No arbitrary launch target or shortcut search path is accepted from a file.
+#include <shlobj.h>
+#include <shobjidl.h>
+#include <filesystem>
+#include <array>
+namespace spool_start {
+namespace fs = std::filesystem;
+static bool same(const fs::path& a, const fs::path& b) {
+    return CompareStringOrdinal(a.c_str(),-1,b.c_str(),-1,TRUE)==CSTR_EQUAL;
+}
+static bool regular(const fs::path& p) {
+    DWORD a=GetFileAttributesW(p.c_str());
+    return a!=INVALID_FILE_ATTRIBUTES && !(a&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT));
+}
+struct Handle {
+    HANDLE value;
+    ~Handle(){if(value && value!=INVALID_HANDLE_VALUE) CloseHandle(value);}
+};
+static bool identical(HANDLE a,HANDLE b) {
+    std::array<char,32768> x,y;
+    for(;;) {
+        DWORD n=0,m=0;
+        if(!ReadFile(a,x.data(),DWORD(x.size()),&n,nullptr) ||
+           !ReadFile(b,y.data(),DWORD(y.size()),&m,nullptr) || n!=m ||
+           memcmp(x.data(),y.data(),n)) return false;
+        if(!n) return true;
+    }
+}
+static void repair(const fs::path& p,const fs::path& old,const fs::path& app) {
+    winrt::com_ptr<IShellLinkW> link;
+    winrt::com_ptr<IPersistFile> file;
+    if(FAILED(CoCreateInstance(__uuidof(ShellLink),nullptr,CLSCTX_INPROC_SERVER,
+             __uuidof(IShellLinkW),link.put_void())) ||
+       FAILED(link->QueryInterface(__uuidof(IPersistFile),file.put_void())) ||
+       FAILED(file->Load(p.c_str(),STGM_READ))) return;
+    // Do not invoke Resolve, follow network targets, or touch another next.exe.
+    wchar_t target[32768]={};
+    if(link->GetPath(target,32768,nullptr,SLGP_RAWPATH)!=S_OK || !same(target,old)) return;
+    int index=0;
+    wchar_t icon[32768]={};
+    bool replaceIcon=link->GetIconLocation(icon,32768,&index)==S_OK && same(icon,old);
+    if(FAILED(link->SetPath(app.c_str()))) return;
+    if(replaceIcon && FAILED(link->SetIconLocation(app.c_str(),index)))return;
+    if(FAILED(file->Save(p.c_str(),TRUE)))return;
+    if(same(p.filename(),L"next.lnk") || same(p.filename(),L"next.exe.lnk"))
+        MoveFileW(p.c_str(),(p.parent_path()/L"Spool.lnk").c_str()); // never replace an existing link
+}
+static void links(const fs::path& dir,int depth,const fs::path& old,const fs::path& app) {
+    DWORD root=GetFileAttributesW(dir.c_str());
+    if(root==INVALID_FILE_ATTRIBUTES || (root&FILE_ATTRIBUTE_REPARSE_POINT))return;
+    std::error_code ec;
+    for(fs::directory_iterator i(dir,fs::directory_options::skip_permission_denied,ec),end;
+        !ec && i!=end; i.increment(ec)) {
+        const auto& p=i->path();
+        DWORD a=GetFileAttributesW(p.c_str());
+        if(a==INVALID_FILE_ATTRIBUTES || a&FILE_ATTRIBUTE_REPARSE_POINT)continue;
+        if(a&FILE_ATTRIBUTE_DIRECTORY) {
+            if(depth>0)links(p,depth-1,old,app);
+        } else if(!(a&FILE_ATTRIBUTE_READONLY) && same(p.extension(),L".lnk")) {
+            try {repair(p,old,app);} catch(...) {} // a broken link cannot block launch
+        }
+    }
+}
+static void shortcuts(const fs::path& old,const fs::path& app) {
+    if(FAILED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED)))return;
+    try {
+        for(int id:{CSIDL_DESKTOPDIRECTORY,CSIDL_PROGRAMS}) {
+            wchar_t path[MAX_PATH]={};
+            if(SHGetFolderPathW(nullptr,id,nullptr,SHGFP_TYPE_CURRENT,path)==S_OK)
+                links(path,id==CSIDL_PROGRAMS?8:0,old,app);
+        }
+    } catch(...) {}
+    CoUninitialize();
+}
+static bool migrate(const fs::path& old,const wchar_t* args) {
+    if(!same(old.filename(),L"next.exe") || !regular(old))return false;
+    auto root=old.parent_path(), app=root/L"Spool.exe";
+    bool created=false;
+    if(GetFileAttributesW(app.c_str())==INVALID_FILE_ATTRIBUTES && GetLastError()==ERROR_FILE_NOT_FOUND){
+        auto temp=root/(L".spool-launch-"+std::to_wstring(GetCurrentProcessId())+L".tmp");
+        if(!CopyFileW(old.c_str(),temp.c_str(),TRUE))return false;
+        if(!SetFileAttributesW(temp.c_str(),FILE_ATTRIBUTE_NORMAL) || !MoveFileW(temp.c_str(),app.c_str())){
+            DeleteFileW(temp.c_str());return false;
+        }
+        created=true;
+    }
+    if(!regular(app))return false;
+    // Keep both paths locked while comparing and launching. A foreign Spool.exe
+    // must never be replaced, adopted or launched.
+    auto open=[](const fs::path& path) {
+        return CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,
+                           FILE_FLAG_OPEN_REPARSE_POINT|FILE_FLAG_SEQUENTIAL_SCAN,nullptr);
+    };
+    Handle src{open(old)},dst{open(app)};
+    if(src.value==INVALID_HANDLE_VALUE || dst.value==INVALID_HANDLE_VALUE ||
+       !identical(src.value,dst.value)) return false;
+    std::wstring cmd=L"\""+app.wstring()+L"\""+args;
+    STARTUPINFOW si{}; si.cb=sizeof si;
+    PROCESS_INFORMATION pi{};
+    if(!CreateProcessW(app.c_str(),cmd.data(),nullptr,nullptr,FALSE,0,nullptr,nullptr,&si,&pi)) {
+        if(created){CloseHandle(dst.value);dst.value=INVALID_HANDLE_VALUE;DeleteFileW(app.c_str());}
+        return false;
+    }
+    Handle child{pi.hProcess},threadHandle{pi.hThread};
+    if(WaitForSingleObject(child.value,1700)==WAIT_OBJECT_0){
+        DWORD code=1; GetExitCodeProcess(child.value,&code);
+        if(code!=0){
+            if(created){CloseHandle(dst.value);dst.value=INVALID_HANDLE_VALUE;DeleteFileW(app.c_str());}
+            return false;
+        }
+    }
+    // Old bridge shortcuts verify a signed executable at the original path.
+    // Keep an identical hidden entry and refresh it in the same update transaction.
+    DWORD attr=GetFileAttributesW(old.c_str());
+    if(created || !(attr&FILE_ATTRIBUTE_HIDDEN)){
+        try {std::thread t(shortcuts,old,app);t.join();}catch(...){}
+        if(attr!=INVALID_FILE_ATTRIBUTES)SetFileAttributesW(old.c_str(),attr|FILE_ATTRIBUTE_HIDDEN);
+    }
+    return true;
+}
+static void init(SDL_Window* w) {
+    try {
+        wchar_t path[32768]={};
+        auto n=GetModuleFileNameW(nullptr,path,32768);
+        if(n && n<32768 && same(fs::path(path).filename(),L"next.exe")){
+            auto s=GetCommandLineW();
+            if(*s==L'"'){++s;while(*s && *s!=L'"')++s;if(*s)++s;}
+            else while(*s && *s>L' ')++s;
+            if(w)SDL_HideWindow(w);
+            if(migrate(path,s))ExitProcess(0);
+            if(w)SDL_ShowWindow(w);
+        }
+    }catch(...){if(w)SDL_ShowWindow(w);}
+    initKeys(w);
+}
+}
+
 using namespace std;
 namespace {
 struct Job { Sint64 id; string name,data; Uint64 until; };
@@ -259,13 +397,26 @@ try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::ExtractToDirectory($path,$staging.FullName)
     $inputFile.Dispose()
-    # Keep the launcher's existing path for shortcuts and the 1.x migration helper.
+    # The canonical application is Spool.exe. Only refresh a hidden matching
+    # compatibility launcher we own. Never replace another application's next.exe.
     # Each signed archive must contain exactly one permitted application executable.
     $binary=@(Get-ChildItem -LiteralPath $staging.FullName -Filter '*.exe' -File -Force)
     if($binary.Count -ne 1 -or $binary[0].Name -notin 'Spool.exe','next.exe'){throw 'unexpected executable'}
     if($binary[0].Name -ne $entry){Rename-Item -LiteralPath $binary[0].FullName -NewName $entry}
     foreach($part in 'app.boot','petite.boot','SDL3.dll','content',$entry){
         if(!(Test-Path -LiteralPath (Join-Path $staging.FullName $part))){throw 'missing runtime'}
+    }
+    $compat=Join-Path $root 'next.exe'
+    if($entry -eq 'Spool.exe' -and (Test-Path -LiteralPath $compat -PathType Leaf)){
+        $alias=Get-Item -Force -LiteralPath $compat
+        if(($alias.Attributes -band [IO.FileAttributes]::Hidden) -and
+            !($alias.Attributes -band [IO.FileAttributes]::ReparsePoint) -and
+            $alias.Length -eq (Get-Item -LiteralPath $app.Path).Length -and
+            (Get-FileHash -LiteralPath $compat).Hash -eq (Get-FileHash -LiteralPath $app.Path).Hash){
+            $copy=Join-Path $staging.FullName 'next.exe'
+            [IO.File]::Copy((Join-Path $staging.FullName 'Spool.exe'),$copy)
+            [IO.File]::SetAttributes($copy,[IO.FileAttributes]::Hidden)
+        }
     }
     $parts=Get-ChildItem -LiteralPath $staging.FullName -Force
     foreach($part in $parts){
@@ -284,16 +435,16 @@ try {
             if(Test-Path -LiteralPath $dest){
                 $item=Get-Item -LiteralPath $dest -Force
                 if($item.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'link'}
-                Move-Item -LiteralPath $item.FullName -Destination $backup.FullName
+                Move-Item -LiteralPath $item.FullName -Destination $backup.FullName -Force
                 $old+=$part.Name
             }
-            Move-Item -LiteralPath $part.FullName -Destination $root
+            Move-Item -LiteralPath $part.FullName -Destination $root -Force
             $new+=$part.Name
         }
         Start-Process -FilePath (Join-Path $root $entry) -WorkingDirectory $root -WindowStyle Hidden
     } catch {
-        foreach($file in $new){Move-Item -LiteralPath (Join-Path $root $file) -Destination $staging.FullName}
-        foreach($file in $old){Move-Item -LiteralPath (Join-Path $backup.FullName $file) -Destination $root}
+        foreach($file in $new){Move-Item -LiteralPath (Join-Path $root $file) -Destination $staging.FullName -Force}
+        foreach($file in $old){Move-Item -LiteralPath (Join-Path $backup.FullName $file) -Destination $root -Force}
         throw
     }
 } catch {exit (10+$_.InvocationInfo.ScriptLineNumber)}
@@ -383,5 +534,5 @@ void detach(void *p){
     h->worker.join();delete h;
 }
 }
-extern "C" const MoiPluginV2 moi_spool_host_plugin = {initKeys,nullptr,shortcut};
+extern "C" const MoiPluginV2 moi_spool_host_plugin = {spool_start::init,nullptr,shortcut};
 extern "C" const MoiDesktopService moi_service_spool_host={attach,nullptr,invoke,cancelHost,nullptr,detach};

@@ -4,7 +4,7 @@ try {
     $keys=[IO.File]::ReadAllText("$PWD/host/native/linux/bridge.c").Split('static void *attachKeys',[StringSplitOptions]::None)[0]
     $cert=[Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD/tool/EmotionChipMissing.cer"))
     $script=[IO.File]::ReadAllText("$PWD/tool/handoff.ps1").Replace('@@CERT@@',$cert)
-    $cpp=[IO.File]::ReadAllText("$PWD/tool/services.cpp.in").Replace('@@KEYS@@',$keys).Replace('@@SCRIPT@@',$script)
+    $cpp=[IO.File]::ReadAllText("$PWD/tool/services.cpp.in").Replace('@@KEYS@@',$keys).Replace('@@SCRIPT@@',$script).Replace('@@LAUNCHER@@',[IO.File]::ReadAllText("$PWD/tool/launcher.cpp.in"))
     [IO.File]::WriteAllText("$PWD/host/native/windows/services.cpp",$cpp)
     & "$env:MOI_SOURCE/moi.cmd" publish host --output vendor
     if($LASTEXITCODE){throw 'Host packaging failed'}

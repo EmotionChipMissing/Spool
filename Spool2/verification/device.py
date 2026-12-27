@@ -4,9 +4,10 @@ import re, json, shutil
 base=Path(__file__).resolve().parents[1]
 out=base/'.local/PixelProof'
 out.mkdir(parents=True,exist_ok=True)
-for path in ('app','assets','vendor','tool'):
+for path in ('app','assets','vendor','tool','shaders'):
     shutil.copytree(base/path,out/path,dirs_exist_ok=True)
-shutil.copy2(base/'icon.png',out/'icon.png')
+for file in ('icon.png', 'icon.ico', '.moi-version'):
+    shutil.copy2(base/file,out/file)
 meta=json.loads((base/'moi.json').read_text('utf8'))
 meta.update(id='studio.spool.proof',name='Spool verification')
 (out/'moi.json').write_text(json.dumps(meta),'utf8')
@@ -28,6 +29,10 @@ src=src.replace('"00:00:00:00:00:01"','"00:00:00:00:00:01" #t "M220"')
 src+='\n(def cases (list\n'
 for m in re.finditer(r'\((capture|pixel|buttons) "',tests):
     value=form(tests[m.start():])
+    if '"desktop-' in value:
+        continue
+    if '"round-rulers"' in value:
+        value='(pixel "round-rulers" (Studio-update edit {.stock \'#(40 40 #t) .doc (mk \'#(40 40 #t)) .grid #t .rulers #t}))'
     value=re.sub(r' \d+ \d+\)$',')',value)
     src+=re.sub(r'^\(\w+ ','(vector ',value)+'\n'
 src+='))\n'

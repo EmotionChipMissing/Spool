@@ -1,9 +1,9 @@
 (library (app geometry)
   (export
     options set-option at-index split-lines split-by
-    find-layer move-layer stage-box edit-drawing equal-gaps
-    gesture-result distribute apply-options edit-option toggle-layer-flag
-    calibration-key correction)
+    find-layer move-layer stage-box ruler-step edit-drawing
+    equal-gaps gesture-result distribute apply-options edit-option
+    toggle-layer-flag calibration-key correction)
   (import (open app/model))
   (def defaults '#(0 0 0 0 0 3 3 3 0 0 0 100 100 "" 0 0 0 0 180))
   (defn options [a] (if (> (vector-length a) 14) (v a 14) defaults))
@@ -50,6 +50,9 @@
     (let [entry (find (fn [e] (equal? (v e 0) (calibration-key s.profile s.stock))) s.calibration)]
       (or entry '#("" 0 0 160))))
   ;; The same sheet transform drives painting, hit testing and resize handles.
+  ;; Keep enough room for up to three digits when a long roll is fitted.
+  (defn ruler-step [k]
+    (or (find (fn [n] (>= (* 8 k n) 34)) '(5 10 20 25 50 100 200 500)) 1000))
   (defn stage-box [d width height margin zoom]
     (let* [w (* 8 (v d 1)) h (* 8 (v d 2))
         k (max .001 (* zoom (min (/ (- width (* margin 2)) w) (/ (- height (* margin 2)) h))))]

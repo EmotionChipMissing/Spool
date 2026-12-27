@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">
+<path fill="white" fill-rule="evenodd" d="M48 62Q26 65 24 48Q9 34 25 25Q24 14 39 14Q51 2 62 13Q82 12 77 29Q90 47 69 55Q65 67 48 62ZM24 33Q44 35 54 59Q38 40 24 33ZM28 24Q46 25 50 40Q35 28 28 24ZM39 19Q51 10 65 22Q54 21 49 29Q47 21 39 19ZM55 31Q59 22 71 22Q65 31 55 31ZM52 48Q51 37 73 30Q60 39 52 48ZM56 57Q59 45 77 37Q64 51 56 57Z"/>
+<path fill="white" fill-rule="evenodd" d="M49 85Q25 86 13 63Q37 62 49 85ZM20 68Q30 69 40 80Z"/>
+<path fill="white" fill-rule="evenodd" d="M51 85Q75 86 87 63Q63 62 51 85ZM80 68Q70 69 60 80Z"/>
+<path fill="none" stroke="white" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" d="M50 59Q53 76 48 94M50 75L59 69"/>
+</svg>

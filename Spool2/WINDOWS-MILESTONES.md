@@ -38,3 +38,7 @@ The 2.0.0 and 2.0.1 Windows updaters expect `next.exe`. New installations use `S
 - Re-downloaded all eight [2.0.2 release files](https://github.com/EmotionChipMissing/Spool/releases/tag/v2.0.2) and matched each to its local SHA-256 digest. The Android package retains the 2.0.1 signing identity.
 - Ran the 107 tests from the public source ZIP. An additional check using the GitHub release feed selected 2.0.2 on Windows and Android and offered no repeat update. Both earlier Windows 2.x verifiers accepted the compatibility ZIP.
 - Tested the [Windows 1.14.4 upgrade](https://github.com/EmotionChipMissing/Spool/releases/tag/v1.14.4-windows) with an isolated 1.14.1 updater. It downloaded the signed package, restarted and transferred both test records. Every installed runtime file matched the direct Windows download. A separate migration test covered all 145 templates.
+
+## 2.0.3 launcher follow-up
+
+Existing installations now launch `Spool.exe`. The update package still has the name expected by 2.0.0 and 2.0.1. On startup from `next.exe`, the application creates a matching `Spool.exe` without overwriting an unrelated file. It forwards the arguments and repairs user Desktop and Programs links that target that exact path. Custom titles and icons remain. The old signed entry stays hidden for earlier Windows migration launchers. Future updates refresh the matching hidden entry in the same rollback transaction. A taskbar pin may need to be recreated for its icon to refresh. See [verification](PARITY.md#203-verification).

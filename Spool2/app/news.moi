@@ -8,7 +8,7 @@
     moi/layout)
 
   ;; Keep notes in the installed app so they match the build even offline.
-  (def notes-version "2.0.2")
+  (def notes-version "2.0.3")
 
   (defn star [x y r]
     (canvas/translate x y (fn []
@@ -40,14 +40,14 @@
               (rect (if s.fa 0 (- width 70)) 9 70 30 15 (tint s))
               (center (if s.fa 35 (- width 35)) 24 notes-version 14 (accent s) 60)))
           (paint :intro 32 (fn [width h]
-              (title 0 16 (tr s "Spool 2") 16 (ink s) width)))
-          (small s :once (tr s "The desktop workspace is back."))
-          (small s :revisit (tr s "Edit layers beside the label preview."))
+              (title 0 16 (if s.fa "خط‌کش‌های دقیق‌تر" "Clearer rulers") 16 (ink s) width)))
+          (small s :once (if s.fa "خط‌کش‌ها بیرون برچسب قرار می‌گیرند." "Scales sit outside the label."))
+          (small s :revisit (if s.fa "اعداد روی کاغذ گرد هم خوانا هستند." "Read both axes on round paper."))
           (gap :before-layout 12)
           (paint :type 32 (fn [width h]
-              (title 0 16 (tr s "Try the Workshop") 16 (ink s) width)))
-          (small s :pick (tr s "Build a series of resistor labels."))
-          (small s :filter (tr s "Check the preview before printing."))))))
+              (title 0 16 (if s.fa "نمادهای برداری" "Vector artwork") 16 (ink s) width)))
+          (small s :pick (if s.fa "نمادها با بزرگ‌نمایی واضح می‌مانند." "Symbols stay sharp as you zoom."))
+          (small s :filter (if s.fa "زمینهٔ شفاف متن را نمی‌پوشاند." "Clear backgrounds keep text visible."))))))
   (defn news-dialog [s available-width available-height]
     (let* [w (max 1 (min 394 (- available-width 32)))
         h (max 1 (min 460 (- available-height 24)))

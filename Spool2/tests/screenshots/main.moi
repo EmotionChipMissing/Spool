@@ -358,6 +358,12 @@
 
 ;; Use desktop logical sizes on the desktop host. Keep phone comparisons
 ;; above on the compact route, including the original bottom sheet shape.
+(test "Round paper keeps both rulers beyond the circular clip"
+  (let* [stock '#(40 40 #t) doc (mk stock)
+      state (Studio-update edit {.stock stock .doc doc .rulers #t .night #t .grid #t})]
+    (capture "desktop-round-rulers" state 1392 900)
+    (pixel "round-rulers" (Studio-update state {.night #f .fa #t}))
+    (capture "desktop-round-zoom" (Studio-update state {.zoom-factor 2.0 .zoom #t}) 1280 874)))
 (test "Desktop navigation, editor and batch preview"
   (let* [resistor (update initial (list :open (list-ref starters 50)))
       selected (update resistor '(pick 5))

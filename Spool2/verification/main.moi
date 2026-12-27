@@ -8,6 +8,7 @@
   moi-imaging:imaging
   moi-barcode:barcode
   (open app/model)
+  (open app/artwork)
   (open app/codec)
   (open app/render)
   (open app/radio)
@@ -53,6 +54,21 @@
     (list (sample "arrow" "") (sample "dimension" "") (sample "table" "Part|Value|Qty\nR1|1 kΩ|20")
       (sample "ink" "[[[100,320],[220,90],[660,610]]]") (change (sample "text" "ABC") 8 #t)))
   (moi/log-line "TOOLS OK"))
+;; Draw ink over solid black. An opaque white background would erase the field.
+(defn check-masks []
+  (defn check [a]
+    (let* [d (change (mk '#(16 16 #f)) 4 (vector a))
+        img (canvas/render-to-bitmap 128 128 (fn []
+            (canvas/rectangle (layout/bounds 0 0 128 128) 0)
+            (draw-document d #f)))
+        bytes (canvas/bitmap-rgba img)]
+      (do ([p 0 (+ p 4)]) ((= p (bytevector-length bytes)))
+        (when (> (bytevector-u8-ref bytes p) 3)
+          (error 'mask "White background" (v a 1))))))
+  (for-each (fn [item] (check (stock-item "symbol" (v item 0) 0 0 128 128))) symbols)
+  (for-each (fn [name] (check (stock-item "art" name 0 0 128 128))) ornaments)
+  (check (change (stock-item "picture" "nidec" 0 0 128 128) 12 '#(69 60 198 83)))
+  (moi/log-line "MASKS 144 symbols, 18 ornaments and Nidec preserve underlying ink"))
 (defn check-all []
   (let [n 0 failed 0 scanned 0 root (files/open-root "SpoolNextTests")]
     (for-each (fn [d]
@@ -93,6 +109,9 @@
         out (unpack-project (portable-project (list d) #f (fn [id] png)))]
       (unless (equal? (cdar (v out 2)) png) (error 'file "Embedded picture changed"))
       (moi/log-line "PROJECT embedded PNG OK"))
+    (guard (e [else (moi/log-line (with-output-to-string (fn [] (display-condition e))))
+          (error 'transparency "Mask check failed")])
+      (check-masks))
     (check-tools)
     (moi/log-line "PASS Spool renderer")))
 (defevent next [s event]

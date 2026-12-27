@@ -10,13 +10,13 @@
 
   (defn card [s w item]
     (let* [name (v item 0) art (eq? s.panel :art)
-        file (format "~a/~a.png" (if art "artwork" "symbols") (v item 3))]
+        file (format "~a/~a.svg" (if art "artwork" "symbols") (v item 3))]
       (view/size w 94
         (tap name (tr s name) (if art (list :stamp "art" name) (list :symbol name)) 94 (fn [tree node width height]
             (rect 0 0 width 94 16 (if s.night #x383445 #xf0eef7))
             (let [x (- (* width .5) 29)]
               (rect (- x 4) 5 66 59 12 #xffffff)
-              (canvas/fitted-image file (layout/bounds x 6 58 57) :contain))
+              (canvas/svg file (layout/bounds x 6 57 57) 0))
             (center (* width .5) 78 (tr s name) (if (< width 99) 11 12) (ink s) (- width 5)))))))
   (defn tiles [s w items]
     (flow-grid s :results w 3 7 7 94 items (fn [item i tw] (card s tw item))))

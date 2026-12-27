@@ -15,6 +15,7 @@
 #include <deque>
 #include <condition_variable>
 @@KEYS@@
+@@LAUNCHER@@
 using namespace std;
 namespace {
 struct Job { Sint64 id; string name,data; Uint64 until; };
@@ -190,5 +191,5 @@ void detach(void *p){
     h->worker.join();delete h;
 }
 }
-extern "C" const MoiPluginV2 moi_spool_host_plugin = {initKeys,nullptr,shortcut};
+extern "C" const MoiPluginV2 moi_spool_host_plugin = {spool_start::init,nullptr,shortcut};
 extern "C" const MoiDesktopService moi_service_spool_host={attach,nullptr,invoke,cancelHost,nullptr,detach};

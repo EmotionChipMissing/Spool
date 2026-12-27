@@ -139,18 +139,18 @@
             (let [d (* 3 pen)] (list (list d d) (list (- w d) d)
                 (list (- w d) (- h d)) (list d (- h d)))))))))
   (defn shape [name w h color]
-    (let [pen (max 1 (* .045 (min w h)))]
+    (let [pen (max 1 (min 5 (/ (min w h) 6)))]
       (cond
         (when (member name '("Circle" "Box")) => (pattern-outline w h pen (equal? name "Circle") "Solid" color))
         (when (equal? name "Dot") => (canvas/fill-path (oval w h 0) color))
-        (when (equal? name "Wax seal") => (pattern-outline w h pen #t "Ornate" color))
-        (when (equal? name "Plaque") => (pattern-outline w h pen #f "Ornate" color))
-        (when (member name '("Coffin" "Lancet")) =>
-          (canvas/scale (/ w 100) (/ h 100)
-            (fn [] (canvas/stroke-path (if (equal? name "Coffin")
-                  '((28 3) (72 3) (97 24) (78 97) (22 97) (3 24))
-                  '((50 3) (75 15) (90 30) (96 50) (96 97) (4 97) (4 50) (10 30) (25 15)))
-                4 color :round :round #t))))
+        (when (member name '("Coffin" "Lancet" "Wax seal" "Plaque")) =>
+          (let* [key (cond
+                (when (equal? name "Wax seal") => "seal")
+                (when (equal? name "Coffin") => "coffin")
+                (when (equal? name "Plaque") => "plaque")
+                (else => (if (< w (* h .9)) "chapel" "lancet")))
+              path (string-append "frames/" key ".svg")]
+            (canvas/svg path (ink-box 0 0 w h) color)))
         (else => (fill 0 0 w h color)))))
   (defn image-code [qr str w h inverted]
     (cached (list :code qr str w h inverted)
@@ -169,10 +169,22 @@
       (canvas/image img (ink-box (round (/ (- w pw) 2)) (if qr (round (/ (- h ph) 2)) 0) pw ph))
       (when below (canvas/translate 0 (+ height 2)
           (fn [] (caption (v a 1) w (max 1 (- h height 2)) color))))))
+  ;; In thermal artwork white is unprinted stock. Keep antialiased edge
+  ;; coverage and existing alpha without tinting imported color photographs.
+  (defn ink-mask [image]
+    (imaging/map-pixels image
+      (fn [p]
+        (let [gray (div p 16777216)]
+          (if (= (div p 256) (* gray 65793))
+            (div (+ 127 (* (- 255 gray) (mod p 256))) 255)
+            p)))))
   (defn picture [a w h]
     (let* [name (v a 1) crop (v a 12) o (options a)]
       (if crop
-        (canvas/image-region "nidec.png" (apply ink-box (vector->list crop)) (ink-box 0 0 w h))
+        (canvas/image (cached (list :crop crop)
+            (fn [] (ink-mask (imaging/crop (imaging/decode (canvas/asset-bytes "nidec.png") 2097152)
+                  (v crop 0) (v crop 1) (v crop 2) (v crop 3)))))
+          (ink-box 0 0 w h))
         (let* [source (cached (list :picture name o)
               (fn []
                 (let* [raw (if (equal? name "nidec") (canvas/asset-bytes "nidec.png")
@@ -186,16 +198,16 @@
                     light (if (zero? (v o 15)) cut (imaging/brightness cut (v o 15)))
                     tone (if (zero? (v o 16)) light (imaging/contrast light (max 0 (+ 1.0 (* .01 (v o 16))))))
                     result (if (zero? (v o 17)) tone (imaging/sharpen tone (limit (* .01 (v o 17)) 0 8)))]
-                  (case (v o 14)
-                    [(1) (imaging/threshold result 160)]
-                    [(2) (imaging/dither result)]
-                    [(3) (let [i -1 pattern '#(0 8 2 10 12 4 14 6 3 11 1 9 15 7 13 5)]
-                        (imaging/map-pixels (imaging/grayscale result)
-                          (fn [p]
-                            (set! i (+ i 1))
-                            (let [n (+ (mod i 4) (* 4 (mod (div i iw) 4)))]
-                              (+ (mod p 256) (if (< (div p 16777216) (+ 8 (* 16 (v pattern n)))) 0 #xffffff00))))))]
-                    [else result]))))
+                  (ink-mask (case (v o 14)
+                      [(1) (imaging/threshold result 160)]
+                      [(2) (imaging/dither result)]
+                      [(3) (let [i -1 pattern '#(0 8 2 10 12 4 14 6 3 11 1 9 15 7 13 5)]
+                          (imaging/map-pixels (imaging/grayscale result)
+                            (fn [p]
+                              (set! i (+ i 1))
+                              (let [n (+ (mod i 4) (* 4 (mod (div i iw) 4)))]
+                                (+ (mod p 256) (if (< (div p 16777216) (+ 8 (* 16 (v pattern n)))) 0 #xffffff00))))))]
+                      [else result])))))
             b (canvas/image-size source) k (min (/ w (layout/width b)) (/ h (layout/height b)))
             aw (* k (layout/width b)) ah (* k (layout/height b)) area (ink-box 0 0 aw ah)]
           (canvas/translate (/ (- w aw) 2) (/ (- h ah) 2) (fn []
@@ -232,6 +244,16 @@
             (when dim (caption (if (equal? name "") (format "~a mm" (/ w 8.0)) name) w (max 1 (- y size)) color)))]
         [else (error 'layer "Unsupported layer type")])))
 
+  ;; Moi sizes SVG masks using the live transform, including printer DPI.
+  ;; A zoomed full-page mark can exceed the SDK's 2 MP texture ceiling.
+  (defn vector-mark [file side w h color]
+    (let [box (ink-box (/ (- w side) 2) (/ (- h side) 2) side side)]
+      (guard (e [else
+            (let [mask (cached (list :large file color)
+                  (fn [] (canvas/render-to-bitmap 1200 1200
+                      (fn [] (canvas/svg file (ink-box 0 0 1200 1200) color)))))]
+              (canvas/image mask box))])
+        (canvas/svg file box color))))
   (defn draw-layer [a]
     (let* [turn (v a 11) bw (v a 4) bh (v a 5)
         w (if (even? turn) bw bh) h (if (even? turn) bh bw)
@@ -251,8 +273,8 @@
                   pos (if art (and (member name ornaments) (- (length ornaments) (length (member name ornaments))))
                     (let [entry (find (fn [e] (equal? name (v e 0))) symbols)] (and entry (v entry 3))))]
                 (unless pos (error 'layer "Unknown artwork"))
-                (let* [file (format "~a/~a.png" (if art "artwork" "symbols") pos) side (min w h)]
-                  (canvas/image file (ink-box (/ (- w side) 2) (/ (- h side) 2) side side))))]
+                (let* [file (format "~a/~a.svg" (if art "artwork" "symbols") pos) side (min w h)]
+                  (vector-mark file side w h color)))]
             [else (detail a w h color)])))))
   ;; A missing resource must still leave the layer selectable for repair.
   ;; The print and export path is strict and never substitutes this marker.
@@ -302,7 +324,8 @@
                         (let* [src (* 4 (+ (v c 0) i (* 320 (+ (v c 1) j))))
                             dst (* 4 (+ x (* w y))) alpha (bytevector-u8-ref pixels (+ src 3))]
                           (if (= alpha 255)
-                            (bytevector-copy! pixels src out dst 4)
+                            (when (< (bytevector-u8-ref pixels src) (bytevector-u8-ref out dst))
+                              (bytevector-copy! pixels src out dst 4))
                             (do ([b 0 (+ b 1)]) ((= b 3))
                               (bytevector-u8-set! out (+ dst b)
                                 (div (+ 127 (* alpha (bytevector-u8-ref pixels (+ src b)))

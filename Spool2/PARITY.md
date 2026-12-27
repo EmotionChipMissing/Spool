@@ -54,3 +54,10 @@ The same three pages accepted a 44-unit wheel step in each direction and tracked
 4. Test native Linux desktops with BlueZ and GPU drivers, production file migration, very large libraries, font fallback across machines, high-DPI multi-monitor layouts, reduced motion and failure handling on low storage. The legacy desktop shell was replaced by the shared Moi interface. Pixel-perfect identity with the original shells is not a test result.
 
 See [verification instructions](verification/README.md) and [upstream notes](MOI-FEEDBACK.md). Do not advertise complete production parity based on the simulation results.
+
+## 2.0.3 verification
+
+- The ruler scales now sit outside the clipping mask. Checked 40 mm round paper in dark desktop mode, at 200% zoom and on the Farsi mobile layout. Grid intersections retain the editor's 8-dot millimeter coordinates. The scales never enter the printer renderer.
+- 144 schematic symbols and 18 decorative graphics now use transparent SVG masks. The four ornamental frame styles use their source outlines. Both sets of 145 thumbnails were regenerated through the shared renderer. The original Nidec packet matched on all eight paper finishes.
+- The Pixel 3 XL ran the isolated test package on Adreno 630 Vulkan, with 123 states per language. Windows on Direct3D 12 and Ubuntu 24.04 under WSL on hardware OpenGL passed 108 unit and 107 screenshot tests each. All three rendered 145 simulated proofs and checked 22 codes, 44 fonts and 9 profiles. No physical print job was sent.
+- Windows updaters from 2.0.0, 2.0.1 and 2.0.2 accepted the signed package in verification mode. Tested the signed executable handoff with an isolated renderer boot, and the next update's staging and rollback of both filenames. The Shell-link fixture uses temporary Desktop and Programs directories. No user pins or shared shortcuts are edited.

@@ -12,6 +12,12 @@ The program creates test images under the separate SpoolNextTests data root. It 
 
 The harness exercises all nine printer profiles, 44 fonts, 144 schematic symbols, 13 E12 batch jobs, an embedded PNG round trip, four text layouts, image masks and tone controls, the border styles, arrows, dimensions, tables, inverted text and ink strokes. It checks for errors and nonempty output. It does not assert pixel identity or judge legibility.
 
+## 2.0.3 artwork and Windows upgrade
+
+The GPU renderer now also checks every symbol, ornament and the Nidec crop over black. Any white pixel from a rectangular stamp background fails the test. The original Nidec packet remains the reference. To rebuild both thumbnail sets use the same isolated project setup as above with `gallery.moi` as its entry point. Copy the 145 numbered outputs from the SpoolGallery203 data root into `assets/tiles`. Build again with `tiles.moi` and copy the SpoolGalleryBuild results into `assets/desktop-tiles`.
+
+Run `./verification/windows-launch.ps1` from a Visual Studio Developer PowerShell with the Windows SDK installed. It compiles the startup logic with Shell folder queries redirected to temporary folders. It checks a filename collision, rollback after a failed launch, exact shortcut targets, arguments, working directories, custom icons and a legacy relaunch.
+
 ## Desktop interaction checks
 
 Run the app with a fresh preview store. Open a template, move a layer, release it and close the app without saving. Relaunch and verify the same position. Export via **Tools → Export .spool**, then import through **Saved → Project files** in a second profile. Compare the entire exported design with the recovered document, including the layer vector. Try a four-row table and undo back to three rows. Switch to Persian from Printer and inspect both a narrow and a wide window. Check **Workshop → Resistors** with the defaults and verify 13 labels in the preview. Do not select Connect or Print in these checks.
@@ -24,7 +30,7 @@ The render check writes `nidec.bin` under SpoolNextTests. Its SHA-256 must equal
 
 ## Pixel checks
 
-Run `python verification/device.py` from the project directory to assemble the isolated `studio.spool.proof` project, then `./.local/PixelProof/tool/android.ps1`. Install that SDK output only on a test device. Run it in the foreground. The tour reuses the app, the screenshot fixtures and the renderer suite, with disposable synthetic state. It logs `PASS Spool renderer`, `PASS actions en`, `PASS actions fa` and `TOUR PASS 122 states per language`. A successful frame is not a visual approval. Check keyboard, touch, scroll, animation and system UI separately on the normal preview.
+Run `python verification/device.py` from the project directory to assemble the isolated `studio.spool.proof` project, then `./.local/PixelProof/tool/android.ps1`. Install that SDK output only on a test device. Run it in the foreground. The tour reuses the app, the screenshot fixtures and the renderer suite, with disposable synthetic state. It logs `PASS Spool renderer`, `PASS actions en`, `PASS actions fa` and `TOUR PASS 123 states per language`. A successful frame is not a visual approval. Check keyboard, touch, scroll, animation and system UI separately on the normal preview.
 
 ## Windows read-only service probe
 

@@ -26,13 +26,26 @@ try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::ExtractToDirectory($path,$staging.FullName)
     $inputFile.Dispose()
-    # Keep the launcher's existing path for shortcuts and the 1.x migration helper.
+    # The canonical application is Spool.exe. Only refresh a hidden matching
+    # compatibility launcher we own. Never replace another application's next.exe.
     # Each signed archive must contain exactly one permitted application executable.
     $binary=@(Get-ChildItem -LiteralPath $staging.FullName -Filter '*.exe' -File -Force)
     if($binary.Count -ne 1 -or $binary[0].Name -notin 'Spool.exe','next.exe'){throw 'unexpected executable'}
     if($binary[0].Name -ne $entry){Rename-Item -LiteralPath $binary[0].FullName -NewName $entry}
     foreach($part in 'app.boot','petite.boot','SDL3.dll','content',$entry){
         if(!(Test-Path -LiteralPath (Join-Path $staging.FullName $part))){throw 'missing runtime'}
+    }
+    $compat=Join-Path $root 'next.exe'
+    if($entry -eq 'Spool.exe' -and (Test-Path -LiteralPath $compat -PathType Leaf)){
+        $alias=Get-Item -Force -LiteralPath $compat
+        if(($alias.Attributes -band [IO.FileAttributes]::Hidden) -and
+            !($alias.Attributes -band [IO.FileAttributes]::ReparsePoint) -and
+            $alias.Length -eq (Get-Item -LiteralPath $app.Path).Length -and
+            (Get-FileHash -LiteralPath $compat).Hash -eq (Get-FileHash -LiteralPath $app.Path).Hash){
+            $copy=Join-Path $staging.FullName 'next.exe'
+            [IO.File]::Copy((Join-Path $staging.FullName 'Spool.exe'),$copy)
+            [IO.File]::SetAttributes($copy,[IO.FileAttributes]::Hidden)
+        }
     }
     $parts=Get-ChildItem -LiteralPath $staging.FullName -Force
     foreach($part in $parts){
@@ -51,16 +64,16 @@ try {
             if(Test-Path -LiteralPath $dest){
                 $item=Get-Item -LiteralPath $dest -Force
                 if($item.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'link'}
-                Move-Item -LiteralPath $item.FullName -Destination $backup.FullName
+                Move-Item -LiteralPath $item.FullName -Destination $backup.FullName -Force
                 $old+=$part.Name
             }
-            Move-Item -LiteralPath $part.FullName -Destination $root
+            Move-Item -LiteralPath $part.FullName -Destination $root -Force
             $new+=$part.Name
         }
         Start-Process -FilePath (Join-Path $root $entry) -WorkingDirectory $root -WindowStyle Hidden
     } catch {
-        foreach($file in $new){Move-Item -LiteralPath (Join-Path $root $file) -Destination $staging.FullName}
-        foreach($file in $old){Move-Item -LiteralPath (Join-Path $backup.FullName $file) -Destination $root}
+        foreach($file in $new){Move-Item -LiteralPath (Join-Path $root $file) -Destination $staging.FullName -Force}
+        foreach($file in $old){Move-Item -LiteralPath (Join-Path $backup.FullName $file) -Destination $root -Force}
         throw
     }
 } catch {exit (10+$_.InvocationInfo.ScriptLineNumber)}

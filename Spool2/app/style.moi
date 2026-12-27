@@ -254,20 +254,39 @@
             (when (> inner 0)
               (canvas/opacity .27 (fn [] (pattern-outline w h (* 2.8 edge) (v d 3) "Solid" #x8697c1)))))]
         [else (rect 0 0 w h r (case finish [(6) #xfff562] [(7) #xf6d2b8] [else #xffffff]))])))
-  (defn rulers [s w h k]
-    (defn ticks [extent cross top]
+  ;; Only the grid belongs inside the paper clip. Size and position the
+  ;; scales in screen coordinates so they survive round paper and zoom.
+  (defn grid-lines [w h k]
+    (defn strokes [extent cross top]
       (do ([i 0 (+ i 1)]) ((> (* 8 i) extent))
         (let [p (* 8 i) major (zero? (mod i 5))]
-          (when s.grid
+          (when (or major (>= (* 8 k) 3))
             (canvas/opacity (if major .27 .11) (fn []
-                (if top (canvas/line p 0 p cross (/ 1 k) #x5c4ba1) (canvas/line 0 p cross p (/ 1 k) #x5c4ba1)))))
-          (when s.rulers
-            (let [size (/ (if major 7 3) k)]
-              (if top (canvas/line p 0 p size (/ 1 k) #x675099) (canvas/line 0 p size p (/ 1 k) #x675099))
-              (when (and (> i 0) (zero? (mod i 10)))
-                (canvas/label (if top p (/ 6 k)) (if top (/ 6 k) p) (/ 10 k)
-                  #x675099 (number->string i) font :medium)))))))
-    (ticks w h #t) (ticks h w #f))
+                (if top (canvas/line p 0 p cross (/ 1 k) #x5c4ba1) (canvas/line 0 p cross p (/ 1 k) #x5c4ba1))))))))
+    (strokes w h #t) (strokes h w #f))
+  (defn scales [s f width height]
+    (let* [x (v f 0) y (v f 1) k (v f 2) unit (* 8 k) step (ruler-step k)
+        fg (if s.night #xe0d5ff #x523c80) panel (if s.night #x343047 #xf1ecff)
+        left (max 27 x) top (max 26 y)]
+      (defn axis [horizontal origin extent edge window]
+        (let* [stop (+ origin (* extent k)) begin (max 0 (- origin 12))
+            length (- (min window (+ stop 12)) begin)]
+          (if horizontal
+            (rect begin (- edge 25) length 24 6 panel)
+            (rect (- edge 26) begin 25 length 6 panel))
+          (do ([i 0 (+ i 1)]) ((> (* 8 i) extent))
+            (let* [p (+ origin (* i unit)) major (zero? (mod i step))
+                size (if major 7 (if (zero? (mod i 5)) 5 2.5))]
+              (when (and (<= 0 p window)
+                  (or major (>= unit 3) (and (zero? (mod i 5)) (>= (* 5 unit) 3))))
+                (if horizontal (canvas/line p (- edge size) p (- edge 1) 1 fg)
+                  (canvas/line (- edge size) p (- edge 1) p 1 fg))
+                (when (and major (<= (if horizontal 11 7) p (- window (if horizontal 11 7))))
+                  (if horizontal
+                    (center p (- edge 16) (number->string i) 11 fg 26)
+                    (center (- edge 16) p (number->string i) (if (> i 99) 9 10) fg 19))))))))
+      (axis #t x (v f 3) top width)
+      (axis #f y (v f 4) left height)))
   (defn distances [pair pos horizontal k]
     (when pair
       (let [line (fn [x y u v]
@@ -301,7 +320,7 @@
                 (list :stage (car e) (/ (- (cadr e) dx (v frame 0)) k)
                   (/ (- (caddr e) dy (v frame 1)) k) (/ dx k) (/ dy k) k)))))
         painter (view/size #f h (view/paint-local [tree node width height] (view/spacer key)
-            (let* [f (stage-box doc width height (if editing (if s.zoom 8 28) 10) (if editing s.zoom-factor 1))
+            (let* [f (stage-box doc width height (if editing (if s.rulers 32 (if s.zoom 8 28)) 10) (if editing s.zoom-factor 1))
                 k (v f 2) w (v f 3) dh (v f 4) b (view/node-bounds node)
                 r (if (v doc 3) (/ w 2) (min 12 (* .05 (min w dh))))]
               (when editing
@@ -314,10 +333,13 @@
                     (if proof (canvas/image (proof-image config (correction s)) (layout/bounds 0 0 w dh))
                       (begin
                         (skin s doc w dh r)
-                        (when editing (rulers s w dh k))
+                        (when (and editing s.grid) (grid-lines w dh k))
                         (draw-editor doc (and editing s.drag) (if (and editing smooth-ui?) k 1))
                         (when (and editing s.ink-mode)
                           (draw-ink-path (reverse s.ink-path) w dh (v s.tool-values 0) 0)))))
-                  (when editing (focus-layer s w dh k (view/root-animation tree :guide-progress))))))))]
+                  (when editing (focus-layer s w dh k (view/root-animation tree :guide-progress))))
+                (when (and editing s.rulers)
+                  (canvas/with ([clip-rounded (layout/bounds 0 0 width height) 0])
+                    (scales s f width height)))))))]
       (if editing (view/on-pinch (fn [ratio ox oy x y] (list :magnify ratio))
           (view/gestures gesture painter)) painter))))

@@ -1,0 +1,29 @@
+;; Generate anti-aliased gallery previews using the actual editable documents.
+;; Install as main.moi in an isolated GPU test build like verification/main.moi.
+(import
+  moi
+  moi/view
+  moi/files
+  moi/layout
+  moi/canvas
+  moi-imaging:imaging
+  (open app/model)
+  (open app/render))
+(defn prepare []
+  (let [root (files/open-root "SpoolGallery203") i 0]
+    (for-each (fn [doc]
+        (let* [w (* 8 (v doc 1)) h (* 8 (v doc 2))
+            img (canvas/render-to-bitmap w h (fn []
+                (canvas/rectangle (layout/bounds 0 0 w h) #xffffff)
+                (draw-document doc #f)))]
+          (files/write-bytes! root (format "~a.png" i) (imaging/encode img :png)))
+        (set! i (+ 1 i))) starters)
+    (moi/log-line (format "Prepared ~a gallery tiles" i))))
+(defevent next [s event]
+  (on :start []
+    => (moi/with-effects s (moi/after :test .05)))
+  (on :timer [:test _]
+    => (prepare)
+       "Finished")
+  (else => s))
+(view/run "Preparing tiles" next (fn [str] (view/label :title str)))

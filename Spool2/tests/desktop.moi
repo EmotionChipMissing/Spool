@@ -1,7 +1,17 @@
 (import
   (open moi/test)
   (open app/model)
-  (open app/deskactions))
+  (open app/deskactions)
+  (open app/geometry))
+
+(test "Ruler marks fit the screen and follow the physical millimeter scale"
+  (for-each (fn [zoom]
+      (let* [box (stage-box (mk '#(40 40 #t)) 744 707 32 zoom)
+          k (v box 2) step (ruler-step k)]
+        (expect (>= (* 8 k step) 34) => #t)
+        (expect (round (+ (v box 0) (* k 160))) => (round (/ 744.0 2)))
+        (expect (mod step 5) => 0))) '(1.0 2.0 3.0))
+  (expect (ruler-step .25) => 20))
 
 (def basic (desktop-action initial '(desk quick "text")))
 (test "The desktop inspector handles mixed script and lock state without a modal"
