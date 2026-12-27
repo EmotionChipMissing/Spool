@@ -8,7 +8,7 @@
     moi/layout)
 
   ;; Keep notes in the installed app so they match the build even offline.
-  (def notes-version "2.0")
+  (def notes-version "2.0.1")
 
   (defn star [x y r]
     (canvas/translate x y (fn []
@@ -41,8 +41,8 @@
               (center (if s.fa 35 (- width 35)) 24 notes-version 14 (accent s) 60)))
           (paint :intro 32 (fn [width h]
               (title 0 16 (tr s "Spool 2") 16 (ink s) width)))
-          (small s :once (tr s "One editor across three platforms."))
-          (small s :revisit (tr s "Open a copy of your .spool project."))
+          (small s :once (tr s "The desktop workspace is back."))
+          (small s :revisit (tr s "Edit layers beside the label preview."))
           (gap :before-layout 12)
           (paint :type 32 (fn [width h]
               (title 0 16 (tr s "Try the Workshop") 16 (ink s) width)))

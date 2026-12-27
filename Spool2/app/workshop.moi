@@ -73,16 +73,6 @@
             (stock-item "shape" "Line" (- x 32) (- y 1) 64 2)
             (stock-item "shape" "Line" (- x 1) (- y arm) 2 (* 2 arm))))]
       (update (update s (list :workshop-result (vector "design" design 0))) '(preview))))
-  (defn edit-option [s key value]
-    (let* [a (current s) o (options a)
-        revised (cond
-          (when (eq? key :invert) => (change a 8 (not (v a 8))))
-          (when (eq? key :track) => (change (set-option a 0 (v o 0)) 13 value))
-          (else => (set-option a key value)))]
-      (if (or (fixed? a) (> (+ (v (options revised) 9) (v (options revised) 11)) 100)
-          (> (+ (v (options revised) 10) (v (options revised) 12)) 100))
-        (Studio-update s {.notice "Check the values."})
-        (Studio-update (apply-options s (change revised 12 #f)) {.panel s.panel}))))
   (defevent handle [s event]
     (on :workshop [name]
       => (panel s (string->symbol name)))
@@ -110,9 +100,7 @@
     (on :tool-rulers []
       => (Studio-update s {.rulers (not s.rulers)}))
     (on :tool-flag [i idx]
-      => (let* [items (v s.doc 4) a (v items i)
-             t (apply-options (Studio-update s {.pick i}) (set-option a idx (- 1 (v (options a) idx))))]
-           (Studio-update t {.panel :organize})))
+      => (Studio-update (toggle-layer-flag s i idx) {.panel :organize}))
     (on :tool-style [i val]
       => (edit-option s i val))
     (on :tool-distribute [axis]

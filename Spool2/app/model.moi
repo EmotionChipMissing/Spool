@@ -29,7 +29,8 @@
     uid Studio-grid Studio-rulers Studio-snapping Studio-drag
     Studio-tool-values Studio-history Studio-calibration Studio-ink-path Studio-ink-mode
     Studio-fonts Studio-zoom-factor Studio-queue Studio-queues Studio-pin
-    Studio-lan Studio-focus-search Studio-ignore-snap contains-text? search-key)
+    Studio-lan Studio-focus-search Studio-ignore-snap Studio-list-mode Studio-printer-return
+    Studio-mm Studio-inline-font contains-text? search-key)
   (import
     moi/json
     (open app/persian)
@@ -144,6 +145,10 @@
     .queues '()
     .focus-search #f
     .ignore-snap #f
+    .list-mode #f
+    .printer-return #f
+    .mm #f
+    .inline-font #f
     .calibration '()
     .fonts '()
     .zoom-factor 1.0
@@ -392,9 +397,9 @@
         (if (eq? s.page :saved) s.library (append starters (filter (fn [d] (v d 8)) s.library))))))
   (defn tell [s str] (Studio-update s {.notice str}))
   (defn nav [s page]
-    (Studio-update s {.page page .focus-search #f .batch 0 .panel #f .query "" .category "All" .notice "" .connected-from #f}))
+    (Studio-update s {.page page .list-mode #f .focus-search #f .batch 0 .panel #f .query "" .category "All" .notice "" .connected-from #f}))
   (defn editor [s d]
-    (Studio-update s {.page :editor .origin s.page .panel (and (size-error s.profile (design-stock d)) :resize)
+    (Studio-update s {.page :editor .reference -1 .mm #f .inline-font #f .origin s.page .panel (and (size-error s.profile (design-stock d)) :resize)
         .draft (design-stock d) .doc d .series '#() .series-page 0 .dirty #f
         .pick -1 .past '() .future '() .drag #f .ink-mode #f .ink-path '() .zoom-factor 1.0 .zoom #f .validation "" .legibility "" .notice ""}))
   (defn history-point [s] (vector s.doc s.pick s.series s.series-page s.field s.numbering))

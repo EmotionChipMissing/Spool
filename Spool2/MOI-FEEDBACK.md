@@ -2,6 +2,11 @@
 
 Local maintainer notes for Moi 2.12.0. No reports submitted.
 
+## Desktop workspace in 2.0.1
+
+- Moi 2.12.0 on Windows and Linux starts a standard view at 360 × 640 in the desktop runs here. A resizable desktop editor needs an initial size suited to the usable monitor area. Launch a minimal view without a window override to reproduce. Spool queries the current display via `moi/display` and uses `moi/window` to resize and center the primary window at startup. A declarative desktop launch size and minimum client dimensions would avoid the first resize. No new native code was needed.
+- The standalone Windows CLI test runner fails with a missing `moi_preferences` entry when a model test imports the Workshop UI and its view dependencies. Moving the layer and typography operations to the geometry module keeps model tests independent of the window runtime. A headless test backend or a diagnostic naming the host-only import would help. Renderer tests still run on both desktop hosts.
+
 ## Host capabilities checked before adding spool-host
 
 On the Windows SDK host export the public API with `moi api export --project . --output sdk.json` and compare against `moi search --json`, plugin source and the pinned platform sources. The following operations had no provider among 1,149 API entries and the official registry. Recheck at each upgrade.

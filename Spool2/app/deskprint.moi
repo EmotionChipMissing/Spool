@@ -1,0 +1,140 @@
+(library (app deskprint)
+  (export print-dialog device-dialog)
+  (import
+    (open app/model)
+    (open app/style)
+    (open app/desktheme)
+    (open app/workbench)
+    (open app/printers)
+    (open app/series)
+    moi/view
+    moi/canvas)
+  (defn dialog-frame [s key w h name body]
+    (view/size w h (row-stack key h
+        (list
+          (paint :surface h (fn [w h] (rect 0 0 w h 23 (card s)) (rect 0 70 w 1 0 (edge s))))
+          (dock s w 23 14 (- w 90) 42 (dlabel s :name name 42 21))
+          (dock s w (- w 61) 13 44 44 (tool-icon s :exit "Close" :desk-x '(back) 44 #f))
+          (view/at 0 71 w (- h 71) body)))))
+  (defn device-dialog [s width height]
+    (let* [w (min 526 (- width 50)) h (min 680 (- height 42))]
+      (dialog-frame s :devices w h "Printer setup"
+        (row-stack :device-settings (- h 71)
+          (list
+            (view/at 5 5 (- w 10) (- h 142)
+              (printer-page s (- w 10) (- h 142)))
+            (view/at 24 (- h 131) (- w 48) 42
+              (view/disabled (or s.scanning (not (equal? "" s.op))) (desk-btn s :done "Apply" '(back) 42 :main))))))))
+  (defn switch-row [s key label active]
+    (tap key (tr s label) (list key) 36 (fn [tree node w h]
+        (let [x (left-place s w 1 16)]
+          (rect x 10 16 16 3 (if active (primary s) (muted s)))
+          (if active (icon :desk-check (+ x 8) 18 13 (focus-color s)) (rect (+ x 1) 11 14 14 2 (card s)))
+          (start-text s (if s.fa 0 24) 18 (tr s label) 13 (ink s) (- w 25))))))
+  (defn sheet-view [s w h]
+    (let* [issue (or (size-error s.profile s.stock) (and (not (equal? "" s.validation)) s.validation))
+        batch (batch? s) ht (max 142 (min 380 (- h (if batch 238 180))))
+        config (and (not issue) (proof-config s))
+        export (chip s :export "Export PNG" :desk-download '(export) 35 :link)]
+      (view/scroll-view :paper-scroll
+        (list-column :paper 6 (list
+            (row-stack :proof-area ht (list
+                (paint :mat ht (fn [w h] (rect 0 0 w h 17 (shell s))))
+                (view/at 14 14 (- w 28) (- ht 28)
+                  (if issue (paint :problem (- ht 28) (fn [w h] (center (* w .5) (* .5 h) (tr s issue) 14 (danger s) w)))
+                    (paper s :proof config (- ht 28))))))
+            (and batch (pager s w (job-count s) s.series-page 1 :series-page "label"))
+            (paint :info 24 (fn [width height]
+                (start-text s 0 12 (if issue (tr s issue)
+                    (format "~a   ·   ~a × ~a px" (size-title s s.stock)
+                      (if (brother? s.profile) (print-dots s.profile (v s.stock 0))
+                        (if (equal? s.profile "M02S") 576
+                          (* 8 (if (or (continuous? s.profile) (equal? s.profile "M221")) (head-width s.profile)
+                              (min (head-width s.profile) (v s.stock 0))))))
+                      (print-dots s.profile (- (v s.stock 1) s.fed)))) 12 (if issue (danger s) (muted s)) width)))
+            (darkness s w)
+            (hstack :finish 4 (list
+                (view/size (/ (- w 123) 2) 36 (switch-row s :dither "Dither photos" s.dither))
+                (view/size (/ (- w 123) 2) 36 (switch-row s :flip "Rotate 180°" s.flip))
+                (view/size 115 36 (view/disabled (and issue #t) export))))
+            (and (not (equal? "" s.legibility)) (small s :legibility (tr s "Small text on this roll · Check before printing")))
+            (and (brother? s.profile) (small s :cut (tr s "Auto-cut · 2 mm at each end")))
+            (and (not (brother? s.profile)) (or (continuous? s.profile) (> (v s.stock 0) (head-width s.profile)))
+              (small s :fit (format (tr s "Centered within the ~a mm print area") (head-width s.profile)))))))))
+  (defn paper-field [s idx w]
+    (let [n (v s.stock idx)]
+      (view/size w 64 (list-column idx 3 (list
+            (paint :name 20 (fn [w h] (start-text s 0 10 (tr s (if (= idx 0) "Length (mm)" "Height (mm)")) 12 (muted s) w)))
+            (view/size w 39 (view/input-mode :number (view/field :number "mm"
+                  (if s.mm (v s.mm idx) (size-number s n)) (fn [str] (list :desk :stock-field idx str))))))))))
+  (defn paper-controls [s w]
+    (let [inner (- w 30) half (- (* .5 w) 20)]
+      (row-stack :roll 186 (list
+          (paint :background 186 (fn [w h] (rect 0 0 w h 14 (shell s))))
+          (view/at 15 7 inner 36
+            (tap :roll-title (size-title s s.stock) '(stock stock) 36 (fn [tree node w h]
+                (start-title s (if s.fa (- w 105) 0) 18 (tr s "Loaded paper") 13 (ink s) 105)
+                (fitted-size s s.stock (if s.fa 22 107) 18 (- w 129) 12 (ink s) #f)
+                (icon :desk-chevron-down (dxy s w (- w 8)) 18 14 (ink s)))))
+          (dock s w 15 46 half 64 (paper-field s 1 half))
+          (dock s w (+ 25 half) 46 half 64 (paper-field s 0 half))
+          (dock s w 15 112 half 36 (view/disabled (brother? s.profile)
+              (tap :round (tr s "Round") '(desk round) 36 (fn [tree node w h]
+                  (let [x (left-place s w 1 16)]
+                    (rect x 10 16 16 3 (muted s))
+                    (if (v s.stock 2) (icon :desk-check (+ x 8) 18 13 (card s)) (rect (+ x 1) 11 14 14 2 (card s)))
+                    (start-text s (if s.fa 0 24) 18 (tr s "Round") 13 (ink s) (- w 25)))))))
+          (dock s w (+ 25 half) 112 half 36 (switch-row s :enlarge "Enlarge to fit" s.enlarge))
+          (view/at 15 147 inner 28
+            (paint :info 28 (fn [w h]
+                (start-text s 0 14 (tr s "Changes here only affect this print.") 12 (muted s) w))))))))
+  (defn desk-print-options [s w]
+    (let* [editing (eq? s.panel :series) batch (or editing (batch? s)) half (/ (- w 6) 2) partial (> s.fed 0)]
+      (list-column :settings 9 (list
+          (hstack :mode 6 (list
+              (view/size half 38 (desk-btn s :one "Single label" '(clear-series) 38 (if batch :outline :selected)))
+              (view/size half 38 (desk-btn s :many "Batch print" '(series) 38 (if batch :selected :outline)))))
+          (cond
+            (when editing => (series-content s w))
+            (when batch => (series-line s))
+            (when partial => (line s :fed :undo (tr s "Already fed") (format (tr s "~a mm") (size-number s s.fed)) '(manual)))
+            (else => (stepper s :copies w (tr s "Copies") (number->string s.copies)
+                (and (> s.copies 1) '(copies -1)) (and (< s.copies 20) '(copies 1)))))
+          (paper-controls s w)
+          (chip s :calibration "Calibrate printer" :desk-maximize-2 '(workshop "calibration") 40 :link)
+          (paint :model 88 (fn [w h]
+              (rect 0 0 w h 13 (shell s))
+              (start-title s 15 22 (format "~a   ·   ~a dpi   ·   ~a" s.profile
+                  (cond
+                    (when (brother? s.profile) => 180)
+                    (when (equal? s.profile "M02S") => 300)
+                    (else => 203))
+                  (tr s (cond
+                      (when (brother? s.profile) => "TZe")
+                      (when (continuous? s.profile) => "Continuous")
+                      (else => "Gap"))))
+                13 (ink s) (- w 30))
+              (start-text s 15 45 (tr s (size-limits s.profile (v s.stock 2))) 12 (ink s) (- w 30))
+              (start-text s 15 66 (if (brother? s.profile) (tr s "TZe tape · 6, 9, 12, 18 or 24 mm")
+                  (format (tr s "Printable width up to ~a mm") (size-number s (head-width s.profile)))) 12 (muted s) (- w 30))))
+          (dlabel s :destination "Destination" 23 13)
+          (chip s :printer (if (equal? s.address "") "Choose printer" s.printer-name) :desk-printer '(printer) 40 :outline)
+          (and (not (equal? "" s.address)) (small s :warning (tr s "Try one copy before a batch.")))))))
+  (defn batch-apply [s]
+    (let* [rows (parse-values s.input) n (vector-length rows)
+        issue (values-problem (v (v s.doc 4) s.field) rows)]
+      (cond
+        (when (zero? n) => (desk-btn s :paste-list "Paste list" '(paste-series) 44 :main))
+        (when issue => (desk-btn s :problem "Check the values above" '(none) 44 :outline))
+        (else => (desk-btn s :apply-series
+            (format (tr s "Preview ~a ~a") n (if (= n 1) (tr s "label") (tr s "labels"))) '(apply-series) 44 :main)))))
+  (defn print-dialog [s width height]
+    (let* [w (min 944 (- width 48)) h (min 762 (- height 48)) bh (- h 71)
+        editing (eq? s.panel :series)
+        right (if (< w 810) 286 320) left (- w right 68) r (+ left 44)]
+      (dialog-frame s :preview w h "Print preview"
+        (row-stack :preview-content bh
+          (list
+            (dock s w 24 20 left (- bh 40) (sheet-view (if editing (update s '(apply-series)) s) left (- bh 40)))
+            (dock s w r 20 right (- bh 103) (view/scroll-view :settings-scroll (desk-print-options s right)))
+            (dock s w r (- bh 69) right 52 (if editing (batch-apply s) (print-action s)))))))))

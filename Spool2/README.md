@@ -1,12 +1,14 @@
-# Spool 2.0.0
+# Spool 2.0.1
 
 A label editor for Android, Windows and Linux with a single [Moi 2.12.0](https://github.com/moi-meta/moi/releases/tag/v2.12.0) application. Back up important projects before upgrading. The Android release upgrades 1.14.1 in place. The Windows build uses its own store.
 
 ![Spool 2 home on Linux](verification/screens/home.png)
 
+On Windows and Linux the [desktop workspace](verification/screens/windows-editor.png) puts tools and layers on one side, editable properties on the other and a resizable canvas between them. The 2.x library, printer profiles and project format are unchanged. Choose **Batch print** on Home, select a template, enter values and preview each generated label.
+
 ## Install Spool
 
-| Platform | [Release downloads](https://github.com/EmotionChipMissing/Spool/releases/tag/v2.0.0) | Start |
+| Platform | [Release downloads](https://github.com/EmotionChipMissing/Spool/releases/tag/v2.0.1) | Start |
 | --- | --- | --- |
 | Android ARM64, API 26+ | `SpoolMoi.apk` | Install over the official 1.x APK. Keep your old installation in place until Android completes the update. |
 | Windows x64 | `Spool-Windows-x64-signed.zip` | Extract the whole archive and run `next.exe`. The executable is self-signed by EmotionChipMissing. Windows may show an unknown publisher warning. |
@@ -14,12 +16,12 @@ A label editor for Android, Windows and Linux with a single [Moi 2.12.0](https:/
 
 **Android** · The signed release uses `studio.spool.moi` with the original certificate. Your labels, draft, history, paper calibration and imported assets stay on the phone. Development builds use a separate app ID. To move designs from the preview, export a backup there and restore it from Saved in the release.
 
-**Windows** · To upgrade from 1.x, open **Updates → Check now** in the old application and install [1.14.2 for Windows](https://github.com/EmotionChipMissing/Spool/releases/tag/v1.14.2-windows). It bundles the signed 2.0.0 package, copies your library once and opens the new app. [What moves and how to recover](../windows/README.md#upgrade-to-spool-2). For future updates the 2.x application uses its own signed metadata.
+**Windows** · To upgrade from 1.x, open **Updates → Check now** in the old application and install the Windows migration update. It bundles the signed Spool 2 package, copies your library once and opens the new app. [What moves and how to recover](../windows/README.md#upgrade-to-spool-2). For future updates the 2.x application uses its own signed metadata.
 
 The Linux package was built on Ubuntu 24.04. It needs the desktop libraries listed in [Moi's Linux guide](https://github.com/moi-meta/moi/blob/v2.12.0/docs/linux.md), plus libsoup 3, a file portal or Zenity for file selection, BlueZ for Bluetooth and GdkPixbuf for optional large-photo decoding. There is no GTK application or WebView in Spool 2.
 
-- For a print-free tour open **Workshop → Resistors → Preview**. The default 1 kΩ to 10 kΩ range makes 13 editable E12 labels. Move between pages to inspect the bins.
-- Open **Saved → Project files → Open project or backup** to try [the bilingual project](tests/fixtures/workshop.spool). Restore adds copies. Imported fonts stay local and must be loaded separately.
+- For a print-free tour open **Workshop → Resistor → Create label** on desktop or **Workshop → Resistors → Preview** on Android. The default 1 kΩ to 10 kΩ range makes 13 editable E12 labels. Move between pages to inspect the bins.
+- Open **Project files → Open project or backup** (under **Saved** on Android) to try [the bilingual project](tests/fixtures/workshop.spool). Restore adds copies. Imported fonts stay local and must be loaded separately.
 - Use **Printer → Language** to switch between English and فارسی. The moon or sun toggles the theme. **Workshop → Appearance** changes the accent and black background.
 - Check [the migration checklist](PARITY.md) before relying on any device feature. The Bluetooth controls can send real commands. No physical print or paper movement was used to verify this release.
 

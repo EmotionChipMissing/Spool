@@ -2,6 +2,11 @@
   moi
   moi/files
   moi/system
+  moi/window
+  moi/display
+  moi/layout
+  (open app/desktheme)
+  (open app/deskactions)
   (open app/updates)
   spool-host:host
   (open app/shortcuts)
@@ -18,6 +23,17 @@
   (open app/model)
   (open app/screen))
 (def store #f)
+;; SDL starts with a phone-size surface. Desktop sizes are logical units.
+(defn size-desktop! []
+  (when (desktop?)
+    (guard (e [else #f])
+      (let* [window (window/primary) monitor (display/usable-bounds (window/display-id window))
+          w (exact (floor (min 1392 (max 620 (- (layout/width monitor) 70)))))
+          h (exact (floor (min 900 (max 450 (- (layout/height monitor) 85)))))]
+        (window/resize! window w h)
+        (window/move! window (exact (floor (+ (layout/x monitor) (* .5 (- (layout/width monitor) w)))))
+          (exact (floor (+ (layout/y monitor) (* .5 (- (layout/height monitor) h))))))))))
+
 (defn extra [s]
   (vector (list->vector s.history) (list->vector s.calibration) s.snapping s.rulers s.grid s.previous s.last-name s.cutoff s.pin))
 (defn restore-extra [s]
@@ -83,7 +99,8 @@
     => (begin
         ;; Reserve the single shared roll texture for this app session.
         ;; Automatic caching is the fallback on a renderer without a reservation.
-        (canvas/retain-image! "roll.png")
+        (size-desktop!)
+         (canvas/retain-image! "roll.png")
          (moi/with-effects (update-start (document-resume (restore))) (moi/after :picker .1) (moi/after :enter .04) (moi/after :check-updates 1.4))))
   (on :timer [:enter _]
     => (let [t (Studio-update s {.loaded #t})] (if (and t.unread (equal? t.notice "")) (update t '(clear)) t)))
@@ -100,6 +117,7 @@
         [(or (not (eq? s.fa t.fa)) (not (eq? s.library t.library)) (and (not s.confirmed) t.confirmed)) (moi/haptic-effect)]))))
 (defn route [s event]
   (cond
+    (when (eq? (car event) :desk) => (desktop-action s event))
     (when (sample-event? event) => (document-event s event))
     (when (update-event? event) => (update-event s event))
     (when (and (eq? (car event) :updates) (eq? (system/platform) :linux))
@@ -117,7 +135,8 @@
     (else => (reduce-app s event))))
 (defn dispatch [s event]
   (moi/extend-effects [next (route s event)]
-    (let* [changed (or (not (equal? s.profile next.profile)) (not (equal? s.stock next.stock)))
+    (let* [next (if (and (desktop?) (not (eq? (car event) :desk))) (desktop-after s event next) next)
+        changed (or (not (equal? s.profile next.profile)) (not (equal? s.stock next.stock)))
         result (if changed (Studio-update next {.cutoff (v (correction next) 3)}) next)
         t (if (or (eq? result s) (eq? (car event) :start)) result (persist s result))]
       (cond

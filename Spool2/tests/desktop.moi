@@ -1,0 +1,45 @@
+(import
+  (open moi/test)
+  (open app/model)
+  (open app/deskactions))
+
+(def basic (desktop-action initial '(desk quick "text")))
+(test "The desktop inspector handles mixed script and lock state without a modal"
+  (let* [a (desktop-action basic '(desk text "R1 مقاومت"))
+      b (desktop-action a '(desk flag 0))
+      c (desktop-action b '(desk text "Locked"))
+      d (desktop-action c '(desk flag 0))]
+    (expect a.page => :editor)
+    (expect (v (current a) 6) => 34)
+    (expect (fixed? (current b)) => #t)
+    (expect (v (current c) 1) => "R1 مقاومت")
+    (expect (fixed? (current d)) => #f)))
+
+(test "Desktop batch mode carries a chosen collection and applies two values"
+  (let* [start (desktop-action initial '(desk choose-batch))
+      pick (desktop-action start '(desk collection "Electronics"))
+      preview (desktop-action pick (list :desk :choose (list-ref starters 50)))
+      typed (update preview '(series-text "1k\n10k"))
+      batch (update typed '(apply-series))]
+    (expect preview.page => :preview)
+    (expect preview.panel => :series)
+    (expect (vector-length batch.series) => 2)
+    (expect batch.panel => #f)))
+
+(test "Inspector coordinates and loaded stock have independent units"
+  (let* [a (desktop-action basic '(desk number 2 "1.625"))
+      p (desktop-after a '(preview) (update a '(preview)))
+      empty (desktop-action p '(desk stock-field 0 ""))
+      b (desktop-action empty '(desk stock-field 0 "۴۰"))]
+    (expect (mm-value (v (current a) 2)) => "1.625")
+    (expect p.mm => #f)
+    (expect (v empty.mm 0) => "")
+    (expect (v b.stock 0) => 40)
+    (expect b.doc => a.doc)))
+
+(test "Printer settings return to the desktop editor without losing the draft"
+  (let* [p (desktop-action basic '(desk printer))
+      b (desktop-after p '(back) (update p '(back)))]
+    (expect b.page => :editor)
+    (expect b.doc => basic.doc)
+    (expect b.dirty => #t)))

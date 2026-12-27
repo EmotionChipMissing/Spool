@@ -1,5 +1,5 @@
 (library (app media)
-  (export sample picker size-grid size-rows)
+  (export sample picker size-grid size-rows media-options)
   (import
     (open app/model)
     (open app/printers)
@@ -66,6 +66,7 @@
           (when (and (meva? s.profile) (not round)) => (append (list (vector roll 30 #f) (vector roll 50 #f)) sizes))
           (else => sizes))]
       (filter (fn [item] (not (size-error s.profile item))) presets)))
+  (defn media-options [s] (options s))
   (defn columns [s w] (if (or (>= w 500) (and (v s.draft 2) (>= w 340))) 3 2))
   (defn size-rows [s w]
     (let [n (columns s w)] (div (+ (length (options s)) (- n 1)) n)))

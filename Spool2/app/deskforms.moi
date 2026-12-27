@@ -1,0 +1,132 @@
+(library (app deskforms)
+  (export desktop-form desktop-form? form-width)
+  (import
+    (open app/model)
+    (open app/style)
+    (open app/media)
+    (open app/printers)
+    (open app/desktheme)
+    (open app/generators)
+    moi/view
+    moi/canvas)
+  (defn desktop-form? [panel] (memq panel '(create stock resize e-series chip cell sheet-qr)))
+  (defn form-width [panel] (if (memq panel '(stock resize create)) 480 540))
+  (defn field [s key w name text event]
+    (view/size w 68 (list-column key 4 (list
+          (paint :label 21 (fn [w h] (start-title s 0 11 (tr s name) 12 (muted s) w)))
+          (view/size w 43 (view/direction :auto (view/field :input (tr s name) text event)))))))
+  (defn field-pair [s w title-a a title-b b]
+    (let [half (- (* .5 w) 5)]
+      (hstack a 10 (map (fn [name id] (field s id half name (v s.tool-values id)
+              (fn [str] (list :tool-input id str)))) (list title-a title-b) (list a b)))))
+  (defn toggle-strip [s key w rows]
+    (let* [n (length rows) cell (/ (- w 6) n)]
+      (row-stack key 38
+        (cons (paint :bg 38 (fn [width h] (rect 0 0 width h 12 (shell s))))
+          (map (fn [i row]
+              (let* [str (tr s (car row)) active (caddr row)]
+                (dock s w (+ 3 (* cell i)) 3 cell 32
+                  (tap i str (cadr row) 32 (fn [tree node w h]
+                      (when active (rect 0 0 w h 9 (card s)))
+                      (center (* w .5) 16 str 13 (if active (primary s) (ink s)) (- w 6)))))))
+            (iota n) rows)))))
+  (defn measurement [s w i label]
+    (let [n (v s.draft i)]
+      (field s i w label (if (= n 0) "" (size-number s n)) (fn [str] (list :type-dimension i str)))))
+  (defn paper-form [s w]
+    (let* [d s.draft circle (v d 2) dx (v d 0) dy (v d 1) tape (brother? s.profile)
+        choices (if (and (not circle) (equal? s.profile "M220"))
+          '(#(50 50 #f) #(50 25 #f) #(40 30 #f) #(30 20 #f) #(40 40 #f) #(75 30 #f) #(75 50 #f) #(70 80 #f))
+          (media-options s)) cols (if circle 3 2) current (finish-of d)
+        err (size-error s.profile d)]
+      (list-column :paper-form 14 (list
+          (if tape (toggle-strip s :widths w (map (fn [mm]
+                  (list (format "~a mm" (size-number s mm)) (list :preset (vector dx mm #f)) (= dy mm))) tape-widths))
+            (toggle-strip s :shape w
+              (list (list "Rectangle" (list :preset (vector dx dy #f)) (not circle))
+                (list "Round" (list :preset (vector dx dx #t)) circle))))
+          (if (or circle tape) (measurement s w 0 (if circle "Diameter (mm)" "Length (mm)"))
+            (let [half (- (* .5 w) 5)]
+              (hstack :dimensions 10 (list (measurement s half 1 "Height · feed (mm)") (measurement s half 0 "Length · across roll (mm)")))))
+          (flow-grid s :presets w cols 6 6 34 choices (fn [stock i width]
+              (tap i (size-title s stock) (list :preset stock) 34 (fn [tree node w h]
+                  (rect 0 0 w h 10 (if (hover? tree node) (highlight s) (shell s)))
+                  (fitted-size s stock (* w .5) 17 (- w 14) 13 (ink s) #t)))))
+          (row-stack :paper-row 72 (list
+              (dock s w 0 0 118 26 (dlabel s :name "Paper" 26 15))
+              (dock s w 118 0 (- w 118) 26 (paint :finish 26 (fn [w h]
+                    (let* [text (tr s (finish-name d)) px (min 190 w)]
+                      (start-text s (if s.fa 0 (- w px)) 13 text 14 (ink s) px)))))
+              (view/at 0 29 w 43
+                (hstack :swatches (/ (- w 344) 7)
+                  (map (fn [i]
+                      (view/size 43 43
+                        (tap i (tr s (v finishes i)) (list :finish i) 43 (fn [tree node w h]
+                            (ball 21.5 21.5 21 (if (= current i) (primary s) (card s)))
+                            (ball 21.5 21.5 19 (card s))
+                            (ball 21.5 21.5 17.5 (if (= current i) (primary s) (muted s)))
+                            (sample 5 5 33 33 16.5 i)))))
+                    (iota (vector-length finishes)))))))
+          (paint :limits 89 (fn [w h]
+              (rect 0 0 w h 14 (shell s))
+              (start-title s 16 22 (format "~a   ·   ~a dpi   ·   ~a" s.profile
+                  (cond
+                    (when tape => 180)
+                    (when (equal? s.profile "M02S") => 300)
+                    (else => 203))
+                  (tr s (if tape "TZe" (if (continuous? s.profile) "Continuous" "Gap")))) 13 (ink s) (- w 32))
+              (start-text s 16 44 (tr s (size-limits s.profile circle)) 13 (ink s) (- w 32))
+              (start-text s 16 66 (if err (tr s err)
+                  (if tape (tr s "TZe tape · 6, 9, 12, 18 or 24 mm") (format (tr s "Printable width up to ~a mm")
+                      (size-number s (head-width s.profile))))) 13 (if err (danger s) (ink s)) (- w 32))))))))
+  (defn workshop-form [s w]
+    (let* [fields s.tool-values e (eq? s.panel :e-series)]
+      (list-column :generator 13 (append
+          (list (hstack :types 6
+              (map (fn [key name wide]
+                  (view/size (* wide (- w 18)) 35 (desk-btn s key name (list :tools-open key) 35
+                      (if (eq? key s.panel) :selected :outline))))
+                '(e-series chip cell sheet-qr) '("Resistor" "Integrated circuit" "Battery" "Datasheet QR") '(.2 .33 .2 .27))))
+          (case s.panel
+            [(chip cell) (map (fn [names i] (field-pair s w (car names) i (cadr names) (+ i 1)))
+                (if (eq? s.panel :chip) '(("Part number" "Manufacturer") ("Package" "Pins") ("Function" "Datasheet URL"))
+                  '(("Battery" "Chemistry") ("Voltage" "Capacity") ("Date" "Datasheet URL"))) '(0 2 4))]
+            [(sheet-qr) (map (fn [i label] (field s i w label (v fields i) (fn [str] (list :tool-input i str))))
+                '(0 1) '("Part number" "Datasheet URL"))]
+            [else
+              (list
+                (dlabel s :series-name "Series" 18 13)
+                (toggle-strip s :series w (map (fn [n] (list (format "E~a" n) (list :tool-input 0 n) (= n (v fields 0))))
+                    '(12 24 48 96 192)))
+                (field-pair s w "Minimum Ω" 1 "Maximum Ω" 2)
+                (field-pair s w "Tolerance" 5 "Power rating" 6)
+                (field-pair s w "Package" 4 "First bin" 3)
+                (let [rows (guard (e [else '()]) (resistances (v fields 0) (parse-number (v fields 1)) (parse-number (v fields 2))))]
+                  (paint :range 45 (fn [w h]
+                      (rect 0 0 w h 12 (shell s))
+                      (start-text s 14 23
+                        (if (null? rows) (tr s "Check the resistance range.")
+                          (format "~a ~a   ·   ~a – ~a" (size-number s (length rows)) (tr s "Labels") (car rows) (car (reverse rows))))
+                        13 (if (null? rows) (danger s) (ink s)) (- w 28))))))])))))
+  (defn desktop-form [s full height]
+    (let* [w (- full 50) stock (memq s.panel '(stock create resize)) resistor (eq? s.panel :e-series)
+        tall (min height (if stock (if (v s.draft 2) 572 654)
+            (case s.panel [(e-series) 598] [(sheet-qr) 387] [else 466])))
+        err (and stock (size-error s.profile s.draft))
+        heading (case s.panel [(create) "New label"] [(resize) "Label paper"] [(stock) "Loaded paper"] [else "Workshop"])]
+      (view/size full tall
+        (row-stack :form tall (list
+            (paint :surface tall (fn [w h] (rect 0 0 w h 23 (card s)) (rect 0 70 w 1 0 (edge s))))
+            (dock s full 22 14 (- full 90) 42 (dlabel s :name heading 42 21))
+            (dock s full (- full 61) 13 44 44 (tool-icon s :exit "Close" :desk-x '(back) 44 #f))
+            (view/at 0 72 full (- tall 149)
+              (view/content-padding 25 18 25 10
+                (view/scroll-view s.panel (if stock (paper-form s w) (workshop-form s w)))))
+            (view/at 25 (- tall 64) w 42
+              (view/disabled (or (and err #t) (not (equal? s.op "")))
+                (chip s :apply (case s.panel [(resize) "Apply changes"] [(stock) "Use this roll"] [else "Create label"])
+                  (if stock :desk-check :desk-plus)
+                  (cond
+                    (when stock => '(apply-stock))
+                    (when resistor => '(tool-range))
+                    (else => '(tool-apply))) 42 :main)))))))))

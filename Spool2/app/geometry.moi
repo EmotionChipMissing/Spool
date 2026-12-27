@@ -2,7 +2,8 @@
   (export
     options set-option at-index split-lines split-by
     find-layer move-layer stage-box edit-drawing equal-gaps
-    gesture-result distribute apply-options calibration-key correction)
+    gesture-result distribute apply-options edit-option toggle-layer-flag
+    calibration-key correction)
   (import (open app/model))
   (def defaults '#(0 0 0 0 0 3 3 3 0 0 0 100 100 "" 0 0 0 0 180))
   (defn options [a] (if (> (vector-length a) 14) (v a 14) defaults))
@@ -13,6 +14,19 @@
       (change ext 14 (change (options ext) i val))))
   (defn apply-options [s layer]
     (record-change s (change s.doc 4 (change (v s.doc 4) s.pick layer)) s.pick))
+  (defn edit-option [s key value]
+    (let* [a (current s) o (options a)
+        revised (cond
+          (when (eq? key :invert) => (change a 8 (not (v a 8))))
+          (when (eq? key :track) => (change (set-option a 0 (v o 0)) 13 value))
+          (else => (set-option a key value)))]
+      (if (or (fixed? a) (> (+ (v (options revised) 9) (v (options revised) 11)) 100)
+          (> (+ (v (options revised) 10) (v (options revised) 12)) 100))
+        (Studio-update s {.notice "Check the values."})
+        (Studio-update (apply-options s (change revised 12 #f)) {.panel s.panel}))))
+  (defn toggle-layer-flag [s i idx]
+    (let [a (v (v s.doc 4) i)]
+      (apply-options (Studio-update s {.pick i}) (set-option a idx (- 1 (v (options a) idx))))))
   (defn edit-drawing [s]
     (let [a (current s) fields s.tool-values]
       (if (or (not a) (fixed? a) (not s.replacing) (not (eq? s.panel (string->symbol (v a 0))))) s

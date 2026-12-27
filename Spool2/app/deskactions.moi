@@ -1,0 +1,97 @@
+(library (app deskactions)
+  (export desktop-action desktop-after mm-value)
+  (import
+    (open app/model)
+    (open app/geometry)
+    (open app/persian))
+  ;; Desktop fields work in physical mm. The file format uses eighths of a mm.
+  (defn mm-value [n]
+    (string-append (number->string (div n 8)) (v '#("" ".125" ".25" ".375" ".5" ".625" ".75" ".875") (mod n 8))))
+  (defn number-entry [str]
+    (let* [input (normalize-digits str)
+        xs (split-by input #\.)]
+      (and (<= 1 (length xs) 2) (<= 1 (string-length input) 9)
+        (for-all (fn [x] (for-all char-numeric? (string->list x))) xs)
+        (let [n (string->number input)]
+          (and n (real? n) (<= 0 n 999) n)))))
+  (defn desktop-after [s event t]
+    (let* [key (car event)
+        done (and (eq? key :back) (not s.panel) (eq? s.page :printer) s.printer-return
+          (not (eq? t.page :printer)))
+        face (and s.inline-font (eq? t.panel :write) (eq? s.panel :fonts))
+        out (cond
+          (when (and (eq? t.panel :placement) (not (eq? s.panel :placement))) => (Studio-update t {.panel #f}))
+          (when done => (Studio-update t {.page s.printer-return .connected-from #f .printer-return #f}))
+          (when face => (Studio-update (if (eq? key :font-select) (update t '(write)) t)
+              {.panel #f .working #f .target #f .inline-font #f}))
+          (else => t))]
+      (if (and (eq? s.page out.page) (eq? s.doc out.doc) (eq? s.stock out.stock) (eq? s.panel out.panel) (= s.pick out.pick)) out
+        (Studio-update out {.mm #f .reference (if (or (not (= s.pick out.pick)) (eq? key :order)) -1 out.reference)}))))
+  (defn quick-add [s kind]
+    (let* [d s.doc w (* 8 (v d 1)) h (* 8 (v d 2))
+        text (equal? kind "text") barcode (equal? kind "barcode") side (* .54 (min w h))
+        bw (if text (* w .76) (if barcode (* w .92) side))
+        bh (if text (* h .29) (if barcode (* h .42) side))]
+      (if (member kind '("text" "barcode" "qr"))
+        (add-layer s (vector kind (if text (tr s "New text") (if barcode "A001" "https://example.com"))
+            (* .5 (- w bw)) (* .5 (- h bh)) bw bh (if (and text s.fa) 34 0) #f #f 1 barcode 0 #f))
+        (update s (list :insert kind)))))
+  (defn modify [s i value]
+    (let [a (current s)]
+      (if (or (not a) (fixed? a) (equal? (v a i) value)) s
+        (apply-options s (change a i value 12 #f)))))
+  (defn desk [s key args]
+    (case key
+      [(collection)
+        (let [mode s.list-mode]
+          (Studio-update (update s '(tab templates)) {.category (car args) .list-mode mode}))]
+      [(choose-batch) (Studio-update (update s '(tab templates)) {.list-mode #t})]
+      [(choose) (let [t (update s (list :open (car args)))]
+          (if s.list-mode (update (update t '(preview)) '(series)) t))]
+      [(quick) (let* [kind (car args) t (update s (list :quick kind))]
+          (if (eq? t.panel :write) (quick-add (Studio-update t {.panel #f .working #f}) kind) t))]
+      [(new) (quick-add s (car args))]
+      [(art) (Studio-update s {.panel :art .replacing #f})]
+      [(printer) (Studio-update (update s '(printer)) {.printer-return s.page})]
+      [(fonts) (Studio-update (update (update s '(edit)) '(fonts)) {.inline-font #t})]
+      [(flag) (toggle-layer-flag s s.pick (car args))]
+      [(order) (Studio-update (update s (cons :order args)) {.panel #f .reference -1})]
+      [(set) (modify s (car args) (cadr args))]
+      [(text)
+        (let [a (current s) str (car args)]
+          (if (and a (equal? (v a 0) "barcode")
+              (or (> (string-length str) 80) (not (for-all (fn [c] (char<=? #\space c #\~)) (string->list str)))))
+            (Studio-update s {.notice "Use up to 80 printable ASCII characters."})
+            (let [value (substring str 0 (min 1200 (string-length str)))]
+              (if (and a (not (fixed? a)) (equal? (v a 0) "text") (persian? value) (not (fa-face? (face-at (v a 6)))))
+                (apply-options s (change a 1 value 6 34 12 #f))
+                (modify s 1 value)))))]
+      [(number)
+        (let* [i (car args) str (cadr args) num (number-entry str) a (current s)
+            dots (and num (exact (round (* num 8))))
+            result (cond
+              (when (or (not a) (fixed? a) (not num)) => s)
+              (when (= i 13) => (if (and (integer? num) (<= num 50)) (edit-option s :track (exact num)) s))
+              (when (or (and (> i 3) (< dots 1)) (= dots (v a i))) => s)
+              (else => (update s (list :nudge i (- dots (v a i))))))]
+          (Studio-update result {.mm (and (or (string=? str "") (and num
+                    (or (char=? (string-ref str (- (string-length str) 1)) #\.)
+                      (and (current result) (if (= i 13) (<= num 50) (= (v (current result) i) dots))))))
+                (vector i str))}))]
+      [(stock-field)
+        (let* [i (car args) raw (normalize-digits (cadr args))
+            num (and (<= (string-length raw) 3)
+              (for-all (fn [c] (char<=? #\0 c #\9)) (string->list raw))
+              (or (string->number raw) 0))]
+          (if (or (not num) (> num 150)) s
+            (let* [valid (max 1 num) stock (if (v s.stock 2) (change s.stock 0 valid 1 valid) (change s.stock i valid))]
+              (Studio-update s {.stock stock .fed 0 .validation ""
+                  .mm (and (= num 0) (change (vector (size-number s (v stock 0)) (size-number s (v stock 1))) i raw))}))))]
+      [(round) (let [flag (not (v s.stock 2))]
+          (Studio-update s {.stock (change s.stock 1 (if flag (v s.stock 0) (v s.stock 1)) 2 flag) .fed 0 .validation ""}))]
+      [(fit) (Studio-update s {.zoom #f .zoom-factor 1.0})]
+      [(ref) (Studio-update s {.reference (car args) .panel #f})]
+      [else s]))
+  (defn desktop-action [s event]
+    (let [t (desk s (cadr event) (cddr event))]
+      (if (and (not (memq (cadr event) '(number stock-field))) t.mm) (Studio-update t {.mm #f}) t))))

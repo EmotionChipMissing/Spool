@@ -1,0 +1,68 @@
+(library (app desktheme)
+  (export
+    desktop? desktop-controls base card shell
+    edge over muted primary highlight
+    focus-color frame chip hover? left-place
+    dock dlabel desk-btn tool-icon separator
+    dxy)
+  (import
+    (open app/model)
+    (open app/style)
+    moi/system
+    moi/layout
+    moi/view
+    moi/canvas
+    moi/theme)
+  (defn desktop? [] (and (memq (system/platform) '(windows linux)) #t))
+  (defn base [s] (if s.night (if s.black #x000000 #x191821) #xfbfaff))
+  (defn card [s] (if s.night (if s.black #x101010 #x24232e) #xffffff))
+  (defn shell [s] (if s.night (if s.black #x080808 #x1f1e29) #xf1eff8))
+  (defn edge [s] (if s.night #x383644 #xe6e3ef))
+  (defn over [s] (if s.night #x343141 #xebe7f6))
+  (defn muted [s] (if s.night #xb7b2c8 #x6b687e))
+  (defn primary [s] (if (= s.color 0) (if s.night #xc6b5ff #x6144c4) (accent s)))
+  (defn highlight [s]
+    (v (if s.night '#(#x403657 #x25404d #x532d42 #x204336) '#(#xe5ddff #xd3edf7 #xffdeee #xd3f3df)) s.color))
+  (defn focus-color [s] (if s.night #x271b49 #xffffff))
+  (defn desktop-controls [s]
+    (theme/derive (controls s) '(type control 14)
+      (list :color :control (if (eq? s.page :editor) (base s) (card s)))
+      (list :color :background (card s)) (list :color :muted (muted s))
+      (list :color :accent (primary s)) (list :color :focus (primary s))
+      (list :color :outline (edge s))))
+  (defn frame [s w h r fill]
+    (rect 0 0 w h r (edge s))
+    (rect 1 1 (- w 2) (- h 2) (max 0 (- r 1)) fill))
+  (defn dxy [s w x] (if s.fa (- w x) x))
+  (defn left-place [s full x w] (if s.fa (- full x w) x))
+  (defn dock [s full x y w h node] (view/at (left-place s full x w) y w h node))
+  (defn hover? [tree node] (memq (view/interaction tree node) '(hover hovered pressed)))
+  (defn separator [s key] (paint key 1 (fn [w h] (rect 0 0 w 1 0 (edge s)))))
+  (defn dlabel [s key label ht px]
+    (paint key ht (fn [w h] (start-title s 1 (* .5 h) (tr s label) px (ink s) (- w 2)))))
+  (defn chip [s key label glyph event ht mode]
+    (let [str (tr s label)]
+      (tap key str event ht (fn [tree node w h]
+          (let* [hover (hover? tree node) main (eq? mode :main)
+              tone (case mode [(main) (focus-color s)] [(selected link) (primary s)] [(warning) (danger s)]
+                [(hero) #xffffff] [(pale) #x221e33] [else (ink s)])
+              r (if (memq mode '(main hero pale pill)) (/ h 2) 10)]
+            (case mode
+              [(main) (rect 0 0 w h r (primary s))]
+              [(hero) (rect 0 0 w h r #x221e33)]
+              [(pale) (rect 0 0 w h r #xf3f0ff)]
+              [(selected) (rect 0 0 w h r (highlight s))]
+              [(pill outline) (frame s w h r (if hover (over s) (card s)))]
+              [else (when hover (rect 0 0 w h r (over s)))])
+            (let* [px (if (>= h 40) 14 13)
+                label-width (if glyph (min (- w 34) (layout/width (canvas/measure-text px str
+                        (if (persian? str) "fonts/Vazirmatn.ttf" font) :bold))) 0)]
+              (when glyph (icon glyph (dxy s w (- (* w .5) (* .5 label-width) 5)) (* h .5) 17 tone))
+              (center (+ (* w .5) (if glyph (if s.fa -11 11) 0)) (* .5 h) str px tone (- w (if glyph 31 8)))))))))
+  (defn desk-btn [s key label event height mode] (chip s key label #f event height mode))
+  (defn tool-icon [s key label glyph event height active]
+    (view/selected active
+      (tap key (tr s label) event height (fn [tree node w h]
+          (when (or active (hover? tree node))
+            (rect 0 0 w h 9 (if active (highlight s) (over s))))
+          (icon glyph (* .5 w) (* .5 h) 18 (if active (primary s) (ink s))))))))

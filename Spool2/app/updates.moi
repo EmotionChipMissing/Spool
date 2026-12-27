@@ -13,7 +13,7 @@
     (open app/releases)
     (open app/render)
     (open app/codec))
-  (def installed (or (build/app-version) "2.0.0"))
+  (def installed (or (build/app-version) "2.0.1"))
   (def platform (system/platform))
   (def automatic #t)
   (def checked 0)

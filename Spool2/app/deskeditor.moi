@@ -1,0 +1,237 @@
+(library (app deskeditor)
+  (export desktop-editor)
+  (import
+    (open app/model)
+    (open app/style)
+    (open app/geometry)
+    (open app/media)
+    (open app/desktheme)
+    (open app/deskactions)
+    moi/view
+    moi/canvas
+    moi/layout
+    moi/theme)
+  (defn editor-bar [s w]
+    (let* [device (if (> (string-length s.profile) 5) 132 94) room (+ 398 device)]
+      (row-stack :toolbar 66 (list
+          (paint :top 66 (fn [w h] (rect 0 0 w h 0 (card s)) (rect 0 65 w 1 0 (edge s))))
+          (dock s w 16 13 40 40 (tool-icon s :exit "Close editor" (if s.fa :desk-arrow-right :desk-arrow-left) '(back) 40 #f))
+          (dock s w 74 13 (max 80 (- w room 23)) 40
+            (tap :title (ui-name s s.doc) '(save) 40 (fn [tree node w h]
+                (start-title s 0 20 (ui-name s s.doc) 17 (ink s) (- w 2)))))
+          (dock s w (- w device 341) 13 40 40 (tool-icon s :tools "Tools" :desk-layout-grid '(tools-open editor) 40 #f))
+          (dock s w (- w device 298) 13 40 40 (view/disabled (null? s.past) (tool-icon s :undo "Undo" :undo '(undo) 40 #f)))
+          (dock s w (- w device 255) 13 40 40 (view/disabled (null? s.future) (tool-icon s :redo "Redo" :redo '(redo) 40 #f)))
+          (dock s w (- w device 211) 14 device 38 (chip s :printer s.profile :desk-printer '(desk printer) 38 :outline))
+          (dock s w (- w 203) 14 87 38 (chip s :save "Save" :desk-save '(save) 38 :outline))
+          (dock s w (- w 109) 13 93 40 (chip s :print "Print" :desk-printer '(preview) 40 :main))))))
+  (defn layer-glyph [a]
+    (case (string->symbol (v a 0))
+      [(text) :desk-type] [(picture) :desk-image] [(qr) :desk-qr-code] [(barcode) :barcode]
+      [(art) :desk-smile] [(symbol) :desk-cpu] [(table) :desk-layout-grid] [else :desk-shapes]))
+  (defn layer-row [s a i]
+    (let [name (if (equal? (v a 0) "text") (layer-title a) (tr s (layer-title a)))
+        selected (= i s.pick)]
+      (view/gestures (fn [e]
+          (and (eq? (car e) :drag-end)
+            (list :desk :order i (limit (- i (exact (round (/ (list-ref e 4) 41)))) 0 (- (length (layers s.doc)) 1)))))
+        (view/selected selected
+          (tap i name (list :pick i) 38 (fn [tree node w h]
+              (let [tone (if selected (primary s) (ink s))]
+                (when (or selected (hover? tree node))
+                  (rect 0 0 w h 10 (if selected (highlight s) (over s))))
+                (icon (if (= (v (options a) 0) 1) :desk-lock (layer-glyph a)) (dxy s w 18) 19 14 tone)
+                (canvas/opacity (if (= (v (options a) 1) 1) .45 1)
+                  (fn [] (start-title s (if s.fa 10 34) 19 name 12 tone (- w 44)))))))))))
+  (defn insert-panel [s width h]
+    (let* [px (if (< width 190) 10 15) w (- width (* px 2)) items (layers s.doc)]
+      (view/content-padding px 14 px 20
+        (view/scroll-view :insert-scroll
+          (list-column :insert 6
+            (append (list
+                (dlabel s :add "Add" 29 15)
+                (flow-grid s :palette w 2 6 6 64
+                  '(("Text" desk-type (desk new "text")) ("Image" desk-image (insert "picture"))
+               ("QR code" desk-qr-code (desk new "qr")) ("Barcode" barcode (desk new "barcode"))
+               ("Shape" desk-shapes (insert "shape")) ("Symbols" desk-cpu (insert "symbol"))
+               ("Artwork" desk-smile (desk art)) ("Paper" desk-tag (stock resize)))
+                  (fn [item i width]
+                    (let [name (tr s (car item))]
+                      (tap (car item) name (caddr item) 64
+                        (fn [tree node w h]
+                          (rect 0 0 w h 12 (if (hover? tree node) (highlight s) (shell s)))
+                          (icon (cadr item) (* w .5) 21 18 (primary s))
+                          (center (* w .5) 45 name 12 (ink s) (- w 6)))))))
+                (chip s :drawing "Drawing tools" :desk-plus '(tools-open drawing) 34 :outline)
+                (chip s :guides "Guides" :desk-move '(tools-open guide) 34 :outline)
+                (chip s :export "Export .spool" :desk-download '(file save-project) 32 :link)
+                (gap :padd 5) (separator s :line) (gap :top 3)
+                (dlabel s :layers "Layers" 30 15)
+                (and (null? items) (small s :empty (tr s "No layers yet"))))
+              (map (fn [i] (layer-row s (list-ref items i) i)) (reverse (iota (length items))))
+              (list (and (> (length items) 2)
+                  (desk-btn s :space "Distribute" '(tools-open organize) 32 :link)))))))))
+  (defn inspector-field [s i width]
+    (let* [a (current s)
+        val (if (and s.mm (eqv? i (v s.mm 0))) (v s.mm 1)
+          (if (= i 13) (number->string (if (> (vector-length a) 13) (v a 13) (if (= (v a 6) 3) 5 0))) (mm-value (v a i))))]
+      (view/size width 36
+        (view/direction :ltr (view/field (format "number~a" i) "0" val
+            (fn [str] (list :desk :number i str)))))))
+  (defn inspector-pair [s w i label-a label-b]
+    (let [half (/ (- w 10) 2)]
+      (hstack i 10 (map (fn [idx name]
+            (view/size half 64 (list-column idx 3 (list
+                  (paint :label 21 (fn [w h] (start-text s 0 12 (tr s name) 12 (muted s) w)))
+                  (inspector-field s idx half)))))
+          (list i (+ i 1)) (list label-a label-b)))))
+  (defn inspector-font [s a]
+    (let* [face (face-at (v a 6)) name (if (and s.fa (fa-face? face)) (v face 5) (v face 1))]
+      (tap :font name '(desk fonts) 43 (fn [tree node w h]
+          (frame s w h 10 (if (hover? tree node) (over s) (card s)))
+          (if (or (= (v a 6) iran-id) (not (equal? (v (options a) 13) "")))
+            (start-title s 13 21 name 15 (ink s) (- w 45))
+            (let* [file (v face 3) text (canvas/fit-text name 16 file (- w 45) :medium)
+                bounds (canvas/measure-text 16 text file :medium)]
+              (canvas/label (left-place s w 14 (layout/width bounds)) (- 21.5 (* .5 (layout/height bounds))) 16 (ink s) text file :medium)))
+          (icon :desk-chevron-down (dxy s w (- w 19)) 21 16 (ink s))))))
+  (defn property-check [s w key label active event]
+    (tap key (tr s label) event 36 (fn [tree node w h]
+        (let [x (left-place s w 1 16)]
+          (rect x 10 16 16 4 (if active (primary s) (muted s)))
+          (if active (icon :desk-check (+ x 8) 18 13 (focus-color s))
+            (rect (+ x 1) 11 14 14 3 (card s)))
+          (start-text s (if s.fa 0 23) 18 (tr s label) 13 (ink s) (- w 24))))))
+  (defn type-panel [s a w]
+    (let* [text (equal? (v a 0) "text") barcode (equal? (v a 0) "barcode")
+        height (if text 82 58) cw (/ (- w 9) 4)]
+      (list-column :type 14 (list
+          (and text (desk-btn s :layout "Text layout" '(tools-open text-more) 38 :outline))
+          (view/size w height
+            (view/themed (if (persian? (v a 1))
+                (theme/derive (desktop-controls s) '(font family "fonts/Vazirmatn.ttf")) (desktop-controls s))
+              (view/direction :auto ((if text view/text-area view/field)
+                  (format "body~a" s.pick) (tr s (if text "Your text" (if barcode "Code 128 value" "Link or text")))
+                  (v a 1) (fn [str] (list :desk :text str))))))
+          (and barcode (property-check s w :number "Show numbers" (v a 10) (list :desk :set 10 (not (v a 10)))))
+          (and text (inspector-font s a))
+          (and text
+            (view/direction :ltr
+              (hstack :typography 3
+                (map (fn [i name glyph]
+                    (view/size cw 36
+                      (tool-icon s glyph name glyph
+                        (if (< i 0) (list :desk :set 7 (not (v a 7))) (list :desk :set 9 i))
+                        36 (if (< i 0) (v a 7) (= i (v a 9))))))
+                  '(-1 0 1 2) '("Bold" "Left" "Center" "Right") '(desk-bold desk-align-left desk-align-center desk-align-right)))))
+          (and text (hstack :spacing 6 (list
+                (view/size (- w 127) 36 (property-check s (- w 127) :invert "Invert" (v a 8) '(tool-style invert 0)))
+                (view/size 55 36 (dlabel s :space "Spacing" 36 12))
+                (inspector-field s 13 60))))))))
+  (defn align-panel [s w]
+    (let* [ls (layers s.doc) r s.reference valid (and (>= r 0) (< r (length ls)) (not (= r s.pick)))
+        ref (if valid (layer-title (list-ref ls r)) (tr s "Label"))]
+      (list-column :alignment 7 (list
+          (hstack :relative 8 (list
+              (view/size 72 35 (dlabel s :label "Align to" 35 13))
+              (view/size (- w 80) 35
+                (tap :target ref '(panel references) 35 (fn [tree node w h]
+                    (frame s w h 9 (base s))
+                    (start-text s (if s.fa 27 10) 17 ref 13 (ink s) (- w 38))
+                    (icon :desk-chevron-down (dxy s w (- w 15)) 17 14 (ink s)))))))
+          (view/direction :ltr
+            (hstack :align 2 (map (fn [sym name]
+                  (view/size (/ (- w 10) 6) 35
+                    (tool-icon s sym name sym (list :align-layer sym) 35 (equal? (current s) (align-position s sym)))))
+                '(snap-left snap-center snap-right snap-top snap-middle snap-bottom)
+                '("Left" "Center" "Right" "Top" "Middle" "Bottom"))))
+          (chip s :both "Center both" :snap-both '(align-layer snap-both) 34
+            (if (equal? (current s) (align-position s :snap-both)) :selected :outline))))))
+  (defn title-of [a]
+    (case (string->symbol (v a 0))
+      [(text) "Text"] [(qr) "QR code"] [(art) "Artwork"] [(symbol) "Symbols"]
+      [(picture) "Image"] [(shape) "Shape"] [else (layer-title a)]))
+  (defn changes [s w]
+    (let* [n (length (layers s.doc)) i s.pick]
+      (hstack :actions 2
+        (map (fn [label sym event disabled]
+            (view/size (/ (- w 8) 5) 40
+              (view/disabled disabled (tool-icon s sym label sym event 40 #f))))
+          '("Move up" "Move down" "Turn" "Copy" "Delete")
+          '(desk-arrow-up desk-arrow-down desk-rotate-cw copy desk-trash-2)
+          (list (list :desk :order i (+ i 1)) (list :desk :order i (- i 1)) '(rotate) '(copy) '(delete))
+          (list (>= i (- n 1)) (= i 0) #f #f #f)))))
+  (defn inspector [s width]
+    (let* [w (- width 38) a (current s) half (/ (- w 10) 2)]
+      (view/content-padding 19 17 19 18
+        (view/scroll-view (format "inspect~a" s.pick)
+          (if (not a)
+            (list-column :nothing 12 (list
+                (dlabel s :label "Label" 36 16)
+                (chip s :stock "Paper" :desk-tag '(stock resize) 40 :outline)
+                (paint :hint 44 (fn [w h] (start-text s 0 21 (tr s "Select a layer to edit") 14 (muted s) w)))))
+            (list-column :inspector 12 (list
+                (hstack :head 2 (list
+                    (view/size (- w 36) 36 (dlabel s :kind (title-of a) 36 15))
+                    (view/size 34 36 (tool-icon s :deselect "Close" :desk-x '(pick -1) 36 #f))))
+                (hstack :flags 10 (map (fn [i set clear]
+                      (let [flag (= 1 (v (options a) i))]
+                        (view/size half 38 (desk-btn s i (if flag clear set) (list :desk :flag i) 38
+                            (if flag :selected :outline)))))
+                    '(0 1) '("Lock" "Hide") '("Unlock" "Show")))
+                (view/disabled (fixed? a)
+                  (list-column :properties 12 (list
+                      (cond
+                        (when (member (v a 0) '("text" "qr" "barcode")) => (type-panel s a w))
+                        (when (editable? a) => (chip s :edit "Edit" :desk-square-pen '(edit) 38 :outline))
+                        (else => #f))
+                      (gap :break 2) (separator s :line) (gap :second 1)
+                      (align-panel s w)
+                      (dlabel s :position "Position and size · mm" 22 14)
+                      (inspector-pair s w 2 "X" "Y")
+                      (inspector-pair s w 4 "Width" "Height")
+                      (changes s w)))))))))))
+  (defn zoom-panel [s w]
+    (view/direction :ltr
+      (row-stack :zoom-bar 40 (list
+          (paint :pill 40 (fn [w h] (frame s w h 20 (card s))))
+          (view/at 6 2 38 36 (tool-icon s :out "Zoom out" :desk-zoom-out '(magnify .8) 36 #f))
+          (view/at 44 2 50 36 (desk-btn s :reset (format "~a%" (exact (round (* s.zoom-factor 100)))) '(desk fit) 36 :plain))
+          (view/at 94 2 38 36 (tool-icon s :in "Zoom in" :desk-zoom-in '(magnify 1.25) 36 #f))
+          (view/at 132 2 36 36 (tool-icon s :fit "Fit to window" :desk-maximize-2 '(desk fit) 36 #f))))))
+  (defn stock-control [s]
+    (let [stock (design-stock s.doc)]
+      (tap :paper (size-title s stock) '(stock resize) 38 (fn [tree node w h]
+          (frame s w h 19 (card s))
+          (sample (left-place s w 12 22) 8 22 22 (if (v stock 2) 11 5) (finish-of stock))
+          (fitted-size s stock (+ (* .5 w) (if s.fa -5 5)) 19 (- w 70) 13 (ink s) #t)
+          (icon :desk-chevron-down (dxy s w (- w 19)) 19 15 (ink s))))))
+  (defn workspace [s w h]
+    (let* [area (- h 122) stock (design-stock s.doc) sw (min (- w 20) (if (v stock 2) 185 265))]
+      (row-stack :workspace h (list
+          (paint :board h (fn [w h]
+              (rect 0 0 w h 0 (shell s))
+              (let [tone (if s.night #x403e4f #xdbd7e7)]
+                (do ([x 9 (+ x 18)]) ((>= x w))
+                  (do ([y 9 (+ y 18)]) ((>= y h)) (ball x y 1 tone))))))
+          (view/at 0 61 w area (paper s :label (display-config s s.doc "edit" s.pick) area))
+          (view/at (* .5 (- w sw)) 14 sw 38 (stock-control s))
+          (view/at (* .5 (- w 174)) (- h 54) 174 40
+            (if s.ink-mode (desk-btn s :finish "Done" '(tool-stop-ink) 40 :main) (zoom-panel s 174)))
+          (and (or (not (equal? "" s.validation)) (not (equal? "" s.legibility)))
+            (view/at 9 (- h 88) (- w 18) 30
+              (paint :warning 30 (fn [w h]
+                  (rect 0 0 w h 11 (card s))
+                  (center (* .5 w) 15 (tr s (if (equal? "" s.validation) "Small text on this roll · Check before printing" s.validation))
+                    12 (danger s) (- w 12))))))))))
+  (defn desktop-editor [s w h]
+    (let* [lh (- h 66) left (if (< w 1020) 178 208) right (if (< w 1020) 252 278) middle (- w left right)]
+      (row-stack :editor h (list
+          (paint :backdrop h (fn [w h]
+              (rect 0 0 w h 0 (card s))
+              (rect (left-place s w (- left 1) 1) 66 1 lh 0 (edge s))
+              (rect (left-place s w (- w right) 1) 66 1 lh 0 (edge s))))
+          (view/at 0 0 w 66 (editor-bar s w))
+          (dock s w 0 66 left lh (insert-panel s left lh))
+          (dock s w left 66 middle lh (workspace s middle lh))
+          (dock s w (- w right) 66 right lh (inspector s right)))))))

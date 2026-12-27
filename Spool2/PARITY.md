@@ -2,7 +2,17 @@
 
 The baseline is the public [Spool 1.14.1 source](https://github.com/EmotionChipMissing/Spool/tree/v1.14.1) and the union of the [Android guide](https://github.com/EmotionChipMissing/Spool/blob/v1.14.1/GUIDE.md) and [Windows guide](https://github.com/EmotionChipMissing/Spool/blob/v1.14.1/windows/README.md). Test builds use a separate ID. The stable Android flavor keeps the 1.x app ID. Windows 2.x runs alongside the older desktop app.
 
-## Local results
+## 2.0.1 desktop restoration
+
+The 1.14.1 Windows workspace is the visual reference for the Windows and Linux builds. Both use the shared Moi document, rasterizer, transport and 2.x data store. The desktop layout starts at 740 × 420 logical pixels. Compact windows and Android use the existing touch layout. Font rendering and some dialogs differ from the original WebView controls.
+
+- [Windows Home](verification/screens/windows-home.png) and [three-pane editor](verification/screens/windows-editor.png) ran in a separate test store with Direct3D 12 at 1392 × 900. Tested layer selection, preview, theme, Persian and [printer settings](verification/screens/printers-fa.png).
+- Ubuntu 24.04 under WSL and Xvfb with software rendering, 1280 × 874 and 930 × 665. Checked [Home](verification/screens/home.png), [RTL and dark mode](verification/screens/fa.png), paper selection, Workshop, font selection, label inspector, preview and [two-value batch input](verification/screens/series.png).
+- Moi 2.12.0 check, format and lint passed. All 107 tests passed, including mixed English and Persian text, locked layers, millimeter coordinates, print stock, returning from printer setup and batch selection.
+- Windows and Linux renderer harnesses passed all 145 template proofs, 22 codes, 9 profiles, 44 fonts, 144 symbols, 8 stock finishes and the simulated 13-label M220 job. No physical printing or printer changes.
+- Android ARM64 release built with version code 26. Verified package identity and signer against 2.0.0 (25). No new physical phone test for this desktop patch.
+
+## Earlier results
 
 | Scope | Evidence |
 | --- | --- |

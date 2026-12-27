@@ -1,0 +1,177 @@
+(library (app deskgallery)
+  (export desktop-gallery sidebar-width)
+  (import
+    (open app/model)
+    (open app/style)
+    (open app/desktheme)
+    moi/view
+    moi/canvas
+    moi/layout
+    moi/motion
+    moi/theme)
+  (def dyes '#(#xe0dbfc #xd0ede6 #xffe2d2 #xfae6b9 #xd7e6ff #xf4ddf2 #xdcead4 #xe5daf7))
+  (def featured '(50 2 1 115 3 100 0 53 60 120 110 123))
+  (defn sidebar-width [w] (cond
+      (when (>= w 1140) => 220)
+      (when (>= w 950) => 192)
+      (else => 172)))
+  (defn nav-link [s key name sym event active badge]
+    (view/selected active
+      (tap key (tr s name) event 37 (fn [tree node w h]
+          (when (or active (hover? tree node))
+            (rect 0 0 w h 11 (if active (highlight s) (over s))))
+          (let* [small (< w 164) pad (if small 8 15) space (if badge (if (> (string-length badge) 3) (if (> (string-length badge) 5) 74 52) 32) 4)]
+            (icon sym (dxy s w (+ pad 8)) 18.5 17 (if active (primary s) (muted s)))
+            (start-text s (if s.fa space (+ pad 28)) 18.5 (tr s name) (if small 13 14)
+              (if active (ink s) (muted s)) (- w space pad 28))
+            (when badge (center (dxy s w (- w (* .5 space) 4)) 18.5 badge 11 (muted s) space)))))))
+  (defn sidebar [s width h]
+    (let* [pad (if (< width 192) 10 16) inner (- width (* 2 pad))
+        bottom (- h 154) home (eq? s.page :home) saved (eq? s.page :saved) templates (eq? s.page :templates)]
+      (row-stack :sidebar h (list
+          (paint :rail h (fn [w h] (rect 0 0 w h 0 (shell s))))
+          (view/at pad 0 inner 70
+            (tap :brand "Spool" '(tab home) 70 (fn [tree node w h]
+                (let [x (if s.fa (- w 131) 12) fill (ink s)]
+                  (ball (+ x 15) 36 15 fill) (ball (+ x 15) 36 8.5 (shell s)) (ball (+ x 15) 36 3.6 fill)
+                  (rect (+ x 15) 44 20 7 3 fill)
+                  (title (+ x 46) 35 "Spool" 27 fill 88)))))
+          (view/at 0 70 width (max 1 (- bottom 72))
+            (view/content-padding pad 0 pad 5
+              (view/scroll-view :links
+                (list-column :items 2
+                  (append (list
+                      (nav-link s :home "Home" :desk-panels-top-left '(tab home) home #f)
+                      (nav-link s :templates "Templates" :desk-layout-grid '(tab templates)
+                        (and templates (equal? s.category "All")) (size-number s (length starters)))
+                      (nav-link s :saved "Saved" :desk-bookmark '(tab saved) saved (size-number s (length s.library)))
+                      (nav-link s :tools "Workshop" :desk-cpu '(tools-open e-series) #f #f)
+                      (nav-link s :history "Print history" :desk-refresh-cw '(tools-open history) #f #f)
+                      (nav-link s :projects "Project files" :desk-download '(tools-open files) #f #f)
+                      (paint :collections 32 (fn [w h]
+                          (start-title s 14 20 (string-upcase (tr s "Collections")) 11 (muted s) (- w 28)))))
+                    (map (fn [label sym count]
+                        (nav-link s label label sym (list :desk :collection label) (and templates (equal? s.category label)) (size-number s count)))
+                      '("General" "Electronics" "RF & Comms" "Gothic") '(desk-package desk-cpu desk-radio moon) '(50 50 30 15)))))))
+          (view/at pad bottom inner 37 (nav-link s :updates "Updates" :desk-refresh-cw '(updates) #f #f))
+          (view/at pad (+ bottom 42) inner 37 (nav-link s :printer "Printer" :desk-printer '(desk printer) #f s.profile))
+          (view/at pad (- h 71) inner 1 (separator s :line))
+          (view/at pad (- h 58) inner 40
+            (hstack :options 7 (list
+                (view/size (- inner 94) 40 (desk-btn s :language (if s.fa "English" "فارسی") (if s.fa '(language en) '(language fa)) 40 :outline))
+                (view/size 40 40 (tool-icon s :look "Appearance" :desk-shapes '(tools-open looks) 40 #f))
+                (view/size 40 40 (tool-icon s :night (if s.night "Switch to light mode" "Switch to dark mode")
+                    (if s.night :sun :moon) '(night) 40 #f)))))))))
+  (defn desk-hero [s w]
+    (let* [compact (< w 650) pad (if compact 22 38) cw (if compact 132 151) bw (if compact 125 144)]
+      (row-stack :welcome 216 (list
+          (animated :banner 216 (fn [tree node width height]
+              (let* [p (view/root-animation tree :intro) r (min 203 (* width .31))
+                  x (dxy s width (- width (* (if compact .04 .09) width) (* .5 r))) y 108]
+                (canvas/with ([clip-rounded (layout/bounds 0 0 width height) 26])
+                  (rect 0 0 width height 26 (canvas/linear-gradient :horizontal
+                      (if s.fa #xb4a1ef #xe9e2ff) (if s.fa #xe9e2ff #xb4a1ef)))
+                  (canvas/opacity .20 (fn [] (ball (dxy s width (- width 162 (* width .04))) y 162 #xffffff)))
+                  (canvas/opacity .33 (fn [] (canvas/translate (dxy s width (- width 200)) y
+                        (fn [] (canvas/stroke-path
+                            (map (fn [i] (let [a (* i .0314159265)] (list (* 200 (cos a)) (* 200 (sin a))))) (iota 201))
+                            1 #xffffff)))))
+                  (canvas/translate (+ x (* (if s.fa -40 40) (- 1 p))) y (fn []
+                      (canvas/rotate (- (* .28 (- 1 p)) .157) (fn [] (hero-picture (* -.5 r) (* -.5 r) r)))))
+                  (let [dx (if s.fa 1 -1)]
+                    (canvas/translate (+ x (* dx r .76)) 62 (fn []
+                        (canvas/fill-path '((0 -10) (3 -3) (10 0) (3 3) (0 10) (-3 3) (-10 0) (-3 -3)) brand))))
+                  (start-title s pad 61 (tr s "New label") (if compact 31 36) #x211d37 (- width (* pad 2)))
+                  (fitted-size s s.stock pad 102 (- width (* pad 2)) 15 #x494060 #f)))))
+          (dock s w pad 138 cw 44 (chip s :new "Create label" :desk-plus '(stock create) 44 :hero))
+          (dock s w (+ pad cw 10) 138 bw 44 (chip s :batch "Batch print" :desk-layers '(desk choose-batch) 44 :pale))))))
+  (defn desk-quick [s w]
+    (let* [step (if (< w 685) 7 14) width (/ (- w (* step 3)) 4)]
+      (hstack :shortcuts step
+        (map (fn [kind text glyph dye]
+            (view/size width 68
+              (tap kind (tr s text) (list :desk :quick kind) 68 (fn [tree node w h]
+                  (let* [small (< w 163) side (if small 31 40) pad (if small 9 16)]
+                    (frame s w h 17 (if (hover? tree node) (over s) (card s)))
+                    (rect (left-place s w pad side) (- 34 (* side .5)) side side 12 (v dyes dye))
+                    (icon glyph (dxy s w (+ pad (* .5 side))) 34 18 brand)
+                    (start-title s (if s.fa (if small 5 31) (+ pad side (if small 7 12))) 34
+                      (tr s text) (if small 13 14) (ink s) (- w pad side (if small 12 43)))
+                    (unless small (icon (if s.fa :desk-arrow-left :chev) (dxy s w (- w 23)) 34 13 (muted s))))))))
+          '("text" "picture" "qr" "barcode") '("Text" "Image" "QR code" "Barcode")
+          '(desk-type desk-image desk-qr-code barcode) '(2 1 0 3)))))
+  (defn art [d i w h]
+    (let* [scale (min (/ (- w 45) (v d 1)) (/ (- h 34) (v d 2)))
+        tw (* scale (v d 1)) th (* scale (v d 2)) round (v d 3) r (if round (* .5 th) 6)
+        x (* .5 (- w tw)) y (* .5 (- h th)) box (layout/bounds x y tw th)]
+      (canvas/opacity .16 (fn [] (guard (e [else #f]) (canvas/shadow (layout/bounds x (+ y 5) tw th) r 9 #x332848))))
+      (rect x y tw th r #xffffff)
+      (canvas/with ([clip-rounded box r])
+        (canvas/fitted-image (format "tiles/~a.png" i)
+          (if round (layout/bounds (+ x (* .075 tw)) (+ y (* .075 th)) (* .85 tw) (* .85 th)) box) :contain))))
+  (defn desk-tile [s d idx width ht]
+    (let* [built (starter-index d) saved (eq? s.page :saved) name (if built (ui-name s d) (v d 0))
+        key (if built (format "starter~a" built) (v d 7)) pos (and built (memv built featured))
+        dye (v dyes (mod (if pos (- (length featured) (length pos)) (or built idx)) 8))
+        tall (+ ht 69)]
+      (view/size width tall
+        (row-stack key tall (list
+            (view/at 0 0 width tall
+              (tap :open name (list :desk :choose d) tall (fn [tree node w h]
+                  (frame s w h 18 (card s))
+                  (canvas/with ([clip-rounded (layout/bounds 1 1 (- w 2) (- h 2)) 17])
+                    (rect 0 0 w ht 0 dye)
+                    (when built (art d built w ht)))
+                  (start-title s (if (and saved s.fa) 43 16) (+ ht 22) name 15 (ink s) (- w (if saved 61 32)))
+                  (fitted-size s (design-stock d) 16 (+ ht 45) (- w 32) 12 (muted s) #f))))
+            (and (not built) (view/at 9 6 (- width 18) (- ht 12) (paper s :thumb (display-config s d "tile" -1) (- ht 12))))
+            (and saved (dock s width (- width 44) (+ ht 3) 38 36
+                (tool-icon s :menu "Design options" :desk-ellipsis (list :menu d) 36 #f))))))))
+  (defn desk-cards [s w docs]
+    (let* [gap-x (if (< w 725) 13 19)
+        cols (max 2 (exact (floor (/ (+ w gap-x) (if (< w 860) 200 227)))))
+        ht (min 168 (max 125 (round (* .64 (- (/ (+ w gap-x) cols) gap-x)))))]
+      (if (null? docs)
+        (paint :empty 166 (fn [width h]
+            (center (* .5 width) 84 (tr s (if (and (eq? s.page :saved) (null? s.library))
+                  "Your saved designs will live here" "No matching designs")) 17 (muted s) width)))
+        (flow-grid s :cards w cols gap-x 19 (+ ht 69) docs (fn [d i width] (desk-tile s d i width ht))))))
+  (defn desk-header [s w]
+    (let* [home (eq? s.page :home) saved (eq? s.page :saved)
+        name (if home "Home" (if saved "Saved" (if (equal? s.category "All") "Templates" s.category)))
+        action-width (if home (if (> (string-length s.profile) 5) 133 101) 132)
+        search (min 400 (* w .46)) x (- w action-width 10 search)]
+      (row-stack :header 92 (list
+          (dock s w 0 25 (- x 8) 44 (dlabel s :name name 44 (if (< w 700) 24 29)))
+          (dock s w x 26 search 42
+            (row-stack :finder 42 (list
+                (paint :surface 42 (fn [width height]
+                    (frame s width height 21 (card s))
+                    (icon :desk-search (dxy s width 21) 21 17 (muted s))))
+                (dock s search 30 1 (- search 43) 40
+                  (view/themed (theme/derive (desktop-controls s) (list :color :outline (card s)))
+                    ((if s.focus-search view/autofocus (fn [field] field))
+                      (view/field :search (tr s (if saved "Search designs" "Search templates")) s.query (fn [str] (list :query str)))))))))
+          (dock s w (- w action-width) 26 action-width 42
+            (if home (chip s :device s.profile :desk-printer '(desk printer) 42 :pill)
+              (chip s :new "New label" :desk-plus '(stock create) 42 :main)))))))
+  (defn desktop-gallery [s w h]
+    (let* [rail (sidebar-width w) outer (- w rail) pad (if (< outer 840) 24 38) inner (- outer (* 2 pad) 10)
+        home (eq? s.page :home) first (and home (equal? "" s.query))
+        docs (if first (map (fn [i] (list-ref starters i)) featured) (visible s))]
+      (row-stack :library h (list
+          (dock s w 0 0 rail h (sidebar s rail h))
+          (dock s w rail 0 outer h
+            (view/content-padding pad 2 (+ pad 10) 34
+              (view/scroll-view (format "browse-~a-~a" s.page s.category)
+                (list-column :browse 0 (list
+                    (desk-header s inner)
+                    (and first (desk-hero s inner))
+                    (and first (gap :to-quick 20))
+                    (and first (desk-quick s inner))
+                    (and first (row-stack :section 81 (list
+                          (dock s inner 0 22 (- inner 158) 46 (dlabel s :featured "Featured templates" 46 21))
+                          (dock s inner (- inner 145) 25 145 40 (chip s :all "View all" (if s.fa :desk-arrow-left :desk-arrow-right) '(tab templates) 40 :link)))))
+                    (and s.list-mode (dlabel s :choose "Choose a template for your list" 54 21))
+                    (desk-cards s inner docs))))))))))
+)

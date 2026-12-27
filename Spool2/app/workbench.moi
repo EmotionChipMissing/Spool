@@ -1,11 +1,14 @@
 (library (app workbench)
-  (export editor-page preview-page printer-page drawer receipt)
+  (export
+    editor-page preview-page printer-page drawer receipt
+    stepper darkness series-line print-action series-content)
   (import
     (open app/model)
     (open app/printers)
     (open app/workshop)
     (open app/series)
     (open app/style)
+    (open app/desktheme)
     (open app/media)
     (open app/symbols)
     (open app/lettering)
@@ -334,93 +337,108 @@
             (else => (string-append "Phomemo " s.profile))))
         list-devices (if s.show-all s.devices (filter likely? s.devices))
         same (and restore (equal? s.pending s.address))]
-      (page-frame :printer w h
-        (if s.connected-from (bar s (- w 32) (tr s "Printer") #f)
-          (hstack :printer-header 6 (list
-              (view/size (- w 176) 54 (bar-label s :name (tr s "Printer")))
-              (view/size 138 48
-                (mini-btn s :language (if s.fa "زبان · English" "Language · فارسی")
-                  (if s.fa '(language en) '(language fa)) #f)))))
-        (view/disabled busy (list-column :connection 10
-            (list
-              (paint :banner 118 (fn [w h]
-                  (rect 0 0 w h 25 (canvas/linear-gradient :horizontal #xdcd0ff #xbda5ff))
-                  (ball 45 58 29 #xf2ebff)
-                  (icon :printer 45 58 30 brand)
-                  (start-title s 88 42 printer 21 brand (- w (if s.fa 102 95)))
-                  (ball (if s.fa (- w 18) 94) 76 4 (if connected #x008761 #x605572))
-                  (txt (if s.fa 80 105) 76 (if busy (tr s "Working…") (if connected (tr s (if tape "Selected" "Connected")) (tr s "Disconnected"))) 15 brand (- w 110))))
-              (view/disabled (or connected restore s.scanning)
-                (profile-controls s inner))
-              (and tape (list-column :tape-spec 1 (list
-                    (small s :tape (tr s "TZe tape · 6, 9, 12, 18 or 24 mm"))
-                    (small s :range (tr s "Length 30–150 mm · 180 dpi"))
-                    (small s :net (tr s "Experimental · Wi-Fi · TCP 9100")))))
-              (and (not tape) (list-column :limits 1 (list
-                    (and cat (small s :tape (tr s "57/58 mm roll · Tear by hand")))
-                    (and meva (small s :roll-spec (tr s "80 mm roll · Up to 40 mm diameter")))
-                    (and (pocket? s.profile) (small s :paper-type (tr s "53 mm continuous roll · Tear by hand")))
-                    (small s :height (tr s "Height (feed)  10–150 mm"))
-                    (small s :length (format (if (continuous? s.profile) (tr s "Design length (across)  20–~a mm") (tr s "Length (across roll)  20–~a mm")) (size-number s (max-width s.profile))))
-                    (small s :print-width (format (tr s "Printable width up to ~a mm") (size-number s (head-width s.profile))))
-                    (and cat (small s :ble (tr s "Experimental · Bluetooth LE · 384 dots")))
-                    (and classic (continuous? s.profile) (small s :protocol (tr s (if (equal? s.profile "M02S") "Experimental · 300 dpi · ESC/POS" "Experimental · 203 dpi · ESC/POS"))))
-                    (and classic (continuous? s.profile) (small s :mode (tr s "Continuous roll · Bluetooth Classic SPP")))
-                    (and (not (continuous? s.profile)) (not (equal? s.profile "M220")) (small s :test (tr s "Experimental  ·  Bluetooth Classic models only")))
-                    (and (size-error s.profile s.stock) (paint :error 28 (fn [w h]
-                          (title 0 14 (tr s (size-error s.profile s.stock)) 14 (danger s) w)))))))
-              (and tape connected (small s :ip s.address))
-              (and connected (or tape (not (equal? s.queue "")) (equal? s.profile "M220"))
-                (button s :check (tr s "Check connection") '(inspect) :normal))
-              (and (not connected) (not s.scanning) (not restore) classic (eq? (system/platform) :windows)
-                (button s :queues (tr s "Windows printers") '(queues) :normal))
-              (and (not connected) (not s.scanning) classic (eq? (system/platform) :android)
-                (exists (fn [row] (not (v row 2))) s.devices)
-                (button s :pair-system (tr s "Pair in Bluetooth settings") '(pair-settings) :normal))
-              (and tape (not connected) (list-column :lan 6 (list
-                    (small s :help (tr s "Use the printer’s IP on your Wi-Fi."))
-                    (view/size inner 52 (view/direction :ltr (view/field :ip "192.168.1.25" s.lan (fn [str] (list :lan str)))))
-                    (action s :wifi (tr s "Check and select printer") '(wifi)))))
-              (if connected (button s :disconnect (tr s "Disconnect") '(disconnect) :normal)
-                (and (not tape) (if s.scanning (button s :stop (tr s "Scanning…    Stop") '(stop-scan) :normal)
-                    (action s :scan (tr s (if cat "Find Kitty printers" "Find printer")) '(scan)))))
-              (and known (not tape) (not connected) (not s.scanning)
-                (button s :reconnect (tr s "Reconnect to last printer")
-                  (if meva (list :confirm-device (vector s.last-name s.previous)) (list :connect s.previous)) :normal))
-              (and connected (not (equal? s.reply "")) (small s :reply (string-append (tr s "Last reply   ·   ") s.reply)))
-              (and classic (not connected) (pair? s.devices)
-                (mini-btn s :all (if s.show-all (tr s "Show printers only") (tr s "Show all Bluetooth devices")) '(devices) s.show-all))
-              (and cat (not connected) (null? list-devices)
-                (paragraph s :cat-help (list (tr s "Turn on the printer. No pairing needed.")
-                    "GB01–03 · GT01 · MX05–06 · MX08–11" "MXTP · PD01 · YT01 · SC03h · _ZZ00")))
-              (and (not tape) (not connected) (if (null? list-devices)
-                  (and (not cat) (paragraph s :guide (if restore (list (tr s "Reconnect the same printer to restore Gap.") (tr s "Printing is paused during recovery."))
-                        (if meva
-                          (list (tr s "Pair MEVA TP-P300 in system settings.") (tr s "Try one copy before a batch."))
-                          (list (tr s "Turn the printer on and allow Bluetooth.") (if (equal? s.profile "M220")
-                              (tr s "The M220 may appear as Q198.") (tr s "Select the model before connecting.")))))))
-                  (list-column :devices 4 (map (fn [d] (line s (v d 1) :printer (v d 0)
-                          (if (or cat (v d 2)) (substring (v d 1) 9 17) (tr s "Pair first"))
-                          (list :confirm-device d))) list-devices))))
-              (heading s :roll (if (continuous? s.profile) (tr s "Design area") (tr s "Loaded paper")))
-              (view/disabled restore (stock-line s))
-              (if restore
-                (if s.confirmed (action s :continue (tr s "Continue recovery") '(panel recover))
-                  (view/disabled (not same) (action s :restore (tr s "Restore Gap mode") '(restore))))
-                (and (equal? s.queue "") (equal? s.profile "M220") (line s :recover :undo (tr s "Recover first label") #f '(recover))))
-              (and (equal? s.profile "M220") (not (v s.stock 2)) (not restore)
-                (line s :manual :adjust (tr s "Already fed") (format (tr s "~a mm") (size-number s s.fed)) '(manual)))
-              (small s :spec (cond
-                  (when (or cat tape (pocket? s.profile)) => (tr s "Try one copy before a batch."))
-                  (when meva => (tr s "8 dots/mm · Tear by hand"))
-                  (else => (tr s "Bluetooth Classic   ·   8 dots/mm   ·   Gap"))))
-              (and known (not connected) (not restore)
-                (button s :forget (tr s "Forget last printer") '(forget) :normal))
-              (and (not s.connected-from)
-                (line s :updates :download (tr s "App updates") (v s.release 1) '(updates)))
-              (and (not s.connected-from)
-                (line s :news :bookmark (tr s "What’s New") #f '(news))))))
-        #f 0)))
+      (let [wide (and (desktop?) (>= w 454))]
+        ((if wide
+            (fn [key width height head body footer foot]
+              (view/content-padding 18 5 18 16 (view/scroll-view :printer-body body)))
+            page-frame)
+          :printer w h
+          (if s.connected-from (bar s (- w 32) (tr s "Printer") #f)
+            (hstack :printer-header 6 (list
+                (view/size (- w 176) 54 (bar-label s :name (tr s "Printer")))
+                (view/size 138 48
+                  (mini-btn s :language (if s.fa "زبان · English" "Language · فارسی")
+                    (if s.fa '(language en) '(language fa)) #f)))))
+          (view/disabled busy (list-column :connection 10
+              (list
+                (if wide (dlabel s :choose "Printer model" 26 15)
+                  (paint :banner 118 (fn [w h]
+                      (rect 0 0 w h 25 (canvas/linear-gradient :horizontal #xdcd0ff #xbda5ff))
+                      (ball 45 58 29 #xf2ebff)
+                      (icon :printer 45 58 30 brand)
+                      (start-title s 88 42 printer 21 brand (- w (if s.fa 102 95)))
+                      (ball (if s.fa (- w 18) 94) 76 4 (if connected #x008761 #x605572))
+                      (txt (if s.fa 80 105) 76 (if busy (tr s "Working…") (if connected (tr s (if tape "Selected" "Connected")) (tr s "Disconnected"))) 15 brand (- w 110)))))
+                (view/disabled (or connected restore s.scanning)
+                  (if wide
+                    (flow-grid s :profiles inner 4 6 6 35 '("M220" "M221" "M110" "M120" "M02" "M02S" "TP-P300" "Kitty" "PT-P750W")
+                      (fn [name i width] (desk-btn s name (cond
+                            (when (kitty? name) => "Cat / Kitty")
+                            (when (meva? name) => "Meva TP-P300")
+                            (else => name))
+                          (list :profile name) 35 (if (equal? name s.profile) :selected :outline))))
+                    (profile-controls s inner)))
+                (and wide (paint :description 40 (fn [w h] (rect 0 0 w h 10 (shell s))
+                      (start-title s 13 20 printer 14 (ink s) (- w 26)))))
+                (and tape (list-column :tape-spec 1 (list
+                      (small s :tape (tr s "TZe tape · 6, 9, 12, 18 or 24 mm"))
+                      (small s :range (tr s "Length 30–150 mm · 180 dpi"))
+                      (small s :net (tr s "Experimental · Wi-Fi · TCP 9100")))))
+                (and (not tape) (list-column :limits 1 (list
+                      (and cat (small s :tape (tr s "57/58 mm roll · Tear by hand")))
+                      (and meva (small s :roll-spec (tr s "80 mm roll · Up to 40 mm diameter")))
+                      (and (pocket? s.profile) (small s :paper-type (tr s "53 mm continuous roll · Tear by hand")))
+                      (small s :height (tr s "Height (feed)  10–150 mm"))
+                      (small s :length (format (if (continuous? s.profile) (tr s "Design length (across)  20–~a mm") (tr s "Length (across roll)  20–~a mm")) (size-number s (max-width s.profile))))
+                      (small s :print-width (format (tr s "Printable width up to ~a mm") (size-number s (head-width s.profile))))
+                      (and cat (small s :ble (tr s "Experimental · Bluetooth LE · 384 dots")))
+                      (and classic (continuous? s.profile) (small s :protocol (tr s (if (equal? s.profile "M02S") "Experimental · 300 dpi · ESC/POS" "Experimental · 203 dpi · ESC/POS"))))
+                      (and classic (continuous? s.profile) (small s :mode (tr s "Continuous roll · Bluetooth Classic SPP")))
+                      (and (not (continuous? s.profile)) (not (equal? s.profile "M220")) (small s :test (tr s "Experimental  ·  Bluetooth Classic models only")))
+                      (and (size-error s.profile s.stock) (paint :error 28 (fn [w h]
+                            (title 0 14 (tr s (size-error s.profile s.stock)) 14 (danger s) w)))))))
+                (and tape connected (small s :ip s.address))
+                (and connected (or tape (not (equal? s.queue "")) (equal? s.profile "M220"))
+                  (button s :check (tr s "Check connection") '(inspect) :normal))
+                (and (not connected) (not s.scanning) (not restore) classic (eq? (system/platform) :windows)
+                  (button s :queues (tr s "Windows printers") '(queues) :normal))
+                (and (not connected) (not s.scanning) classic (eq? (system/platform) :android)
+                  (exists (fn [row] (not (v row 2))) s.devices)
+                  (button s :pair-system (tr s "Pair in Bluetooth settings") '(pair-settings) :normal))
+                (and tape (not connected) (list-column :lan 6 (list
+                      (small s :help (tr s "Use the printer’s IP on your Wi-Fi."))
+                      (view/size inner 52 (view/direction :ltr (view/field :ip "192.168.1.25" s.lan (fn [str] (list :lan str)))))
+                      (action s :wifi (tr s "Check and select printer") '(wifi)))))
+                (if connected (button s :disconnect (tr s "Disconnect") '(disconnect) :normal)
+                  (and (not tape) (if s.scanning (button s :stop (tr s "Scanning…    Stop") '(stop-scan) :normal)
+                      (action s :scan (tr s (if cat "Find Kitty printers" "Find printer")) '(scan)))))
+                (and known (not tape) (not connected) (not s.scanning)
+                  (button s :reconnect (tr s "Reconnect to last printer")
+                    (if meva (list :confirm-device (vector s.last-name s.previous)) (list :connect s.previous)) :normal))
+                (and connected (not (equal? s.reply "")) (small s :reply (string-append (tr s "Last reply   ·   ") s.reply)))
+                (and classic (not connected) (pair? s.devices)
+                  (mini-btn s :all (if s.show-all (tr s "Show printers only") (tr s "Show all Bluetooth devices")) '(devices) s.show-all))
+                (and cat (not connected) (null? list-devices)
+                  (paragraph s :cat-help (list (tr s "Turn on the printer. No pairing needed.")
+                      "GB01–03 · GT01 · MX05–06 · MX08–11" "MXTP · PD01 · YT01 · SC03h · _ZZ00")))
+                (and (not tape) (not connected) (if (null? list-devices)
+                    (and (not cat) (paragraph s :guide (if restore (list (tr s "Reconnect the same printer to restore Gap.") (tr s "Printing is paused during recovery."))
+                          (if meva
+                            (list (tr s "Pair MEVA TP-P300 in system settings.") (tr s "Try one copy before a batch."))
+                            (list (tr s "Turn the printer on and allow Bluetooth.") (if (equal? s.profile "M220")
+                                (tr s "The M220 may appear as Q198.") (tr s "Select the model before connecting.")))))))
+                    (list-column :devices 4 (map (fn [d] (line s (v d 1) :printer (v d 0)
+                            (if (or cat (v d 2)) (substring (v d 1) 9 17) (tr s "Pair first"))
+                            (list :confirm-device d))) list-devices))))
+                (heading s :roll (if (continuous? s.profile) (tr s "Design area") (tr s "Loaded paper")))
+                (view/disabled restore (stock-line s))
+                (if restore
+                  (if s.confirmed (action s :continue (tr s "Continue recovery") '(panel recover))
+                    (view/disabled (not same) (action s :restore (tr s "Restore Gap mode") '(restore))))
+                  (and (equal? s.queue "") (equal? s.profile "M220") (line s :recover :undo (tr s "Recover first label") #f '(recover))))
+                (and (equal? s.profile "M220") (not (v s.stock 2)) (not restore)
+                  (line s :manual :adjust (tr s "Already fed") (format (tr s "~a mm") (size-number s s.fed)) '(manual)))
+                (small s :spec (cond
+                    (when (or cat tape (pocket? s.profile)) => (tr s "Try one copy before a batch."))
+                    (when meva => (tr s "8 dots/mm · Tear by hand"))
+                    (else => (tr s "Bluetooth Classic   ·   8 dots/mm   ·   Gap"))))
+                (and known (not connected) (not restore)
+                  (button s :forget (tr s "Forget last printer") '(forget) :normal))
+                (and (not s.connected-from)
+                  (line s :updates :download (tr s "App updates") (v s.release 1) '(updates)))
+                (and (not s.connected-from)
+                  (line s :news :bookmark (tr s "What’s New") #f '(news))))))
+          #f 0))))
 
   (defn stock-content [s w]
     (let* [d s.draft circle (v d 2) dx (v d 0) dy (v d 1)
@@ -617,9 +635,9 @@
         (row-stack :sheet (+ height bottom) (list
             (view/at 0 0 full (+ height bottom)
               (paint :surface (+ height bottom) (fn [w h]
-                  (rect 0 0 w h 26 (bg s))
-                  (rect 0 26 w (max 0 (- h 25)) 0 (bg s))
-                  (rect (- (* .5 w) 18) 8 36 4 2 (if s.night #x575364 #xdcd9e5)))))
+                  (rect 0 0 w h 22 (if (desktop?) (card s) (bg s)))
+                  (unless (desktop?) (rect 0 26 w (max 0 (- h 25)) 0 (bg s)))
+                  (if (desktop?) (rect 0 62 w 1 0 (edge s)) (rect (- (* .5 w) 18) 8 36 4 2 (if s.night #x575364 #xdcd9e5))))))
             (view/at (* .5 (- full w)) 0 w height
               (row-stack s.panel height (list
                   (view/at (if s.fa 68 18) 12 (- inner 50) 50 (paint :name 50
