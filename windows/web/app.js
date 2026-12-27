@@ -200,7 +200,14 @@ async function start(){
     req.onsuccess=()=>ok(req.result);req.onerror=()=>fail(req.error);
   });
   const returning=localStorage.getItem('prefs')!==null;
-  await reload();await openVault();home();if(!testing)await recover();
+  await reload();await openVault();
+  if(init.migrate){
+    try{await transferWindows();return;}
+    catch(e){init.failed=true;}
+  }
+  home();if(!testing)await recover();
+  if(init.failed)alert(fa?'انتقال به اسپول ۲ انجام نشد. کتابخانهٔ قبلی شما محفوظ است. اسپول ۲ را ببندید، فضای خالی را بررسی کنید و برنامه را دوباره باز کنید.':
+    'Spool 2 could not open. Your original library is safe. Close any open copy of Spool 2, check free space and reopen Spool to try again.');
   await startUpdates(init.version,returning);
   if(testing)await selfTest();
 }

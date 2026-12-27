@@ -1,7 +1,8 @@
-param([switch]$Verify,[string]$OutputRoot='dist',[switch]$Locked)
+param([switch]$Verify,[string]$OutputRoot='dist',[switch]$Locked,[switch]$RecompileTransfer)
 $ErrorActionPreference='Stop'
 Push-Location $PSScriptRoot
 try {
+    ./bridge/build.ps1 -Recompile:$RecompileTransfer
     python prepare.py
     if($LASTEXITCODE){throw 'Catalog staging failed'}
     Add-Type -AssemblyName System.Drawing

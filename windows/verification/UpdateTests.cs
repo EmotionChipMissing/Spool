@@ -81,7 +81,8 @@ static class UpdateTests
         WindowsUpdates.Cache=Path.Combine(root,"cache");
         if(args is ["--apply-update"]){
             var code=UpdateInstaller.RunWorker(file=>{
-                using var app=Process.Start(new ProcessStartInfo(file,"--self-test"){
+                var mode=File.Exists(Path.Combine(root,"bridge.marker"))?"--bridge-test":"--self-test";
+                using var app=Process.Start(new ProcessStartInfo(file,mode){
                     WorkingDirectory=Path.GetDirectoryName(file)!,UseShellExecute=false,CreateNoWindow=true
                 })!;
                 File.WriteAllText(Path.Combine(root,"restarted"),app.Id.ToString());
@@ -95,6 +96,8 @@ static class UpdateTests
             await updates.Download(new Progress<int>(),false,CancellationToken.None);
         }
         var pkg=new WindowsUpdates().Ready()??throw new InvalidDataException("No verified cache");
+        if(File.Exists(Path.Combine(root,"bridge.marker")))
+            Check(WindowsPackage.Current=="1.14.1" && pkg.Version=="1.14.2","1.14.1 selected the bridge");
         Reject(()=>(pkg with {Version="8.0.0"}).Validate("1.12.2"),"Version bound to signature");
         Reject(()=>(pkg with {Sha256=new string('0',64)}).Validate("1.12.2"),"Digest bound to signature");
         Console.WriteLine("Automatic downloads allowed on this connection: "+WindowsUpdates.Unmetered());

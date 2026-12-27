@@ -14,7 +14,7 @@ A label editor for Android, Windows and Linux with a single [Moi 2.12.0](https:/
 
 **Android** · The signed release uses `studio.spool.moi` with the original certificate. Your labels, draft, history, paper calibration and imported assets stay on the phone. Development builds use a separate app ID. To move designs from the preview, export a backup there and restore it from Saved in the release.
 
-**Windows** · If you used 1.x, export a library backup there first. Unzip 2.0 into a new writable directory, launch `next.exe`, then use **Saved → Project files → Open project or backup**. Keep the 1.x directory until you verify the import. Reimport custom fonts separately. The Windows 1.x updater skips the new runtime. Future 2.x packages have separate signed metadata.
+**Windows** · To upgrade from 1.x, open **Updates → Check now** in the old application and install [1.14.2 for Windows](https://github.com/EmotionChipMissing/Spool/releases/tag/v1.14.2-windows). It bundles the signed 2.0.0 package, copies your library once and opens the new app. [What moves and how to recover](../windows/README.md#upgrade-to-spool-2). For future updates the 2.x application uses its own signed metadata.
 
 The Linux package was built on Ubuntu 24.04. It needs the desktop libraries listed in [Moi's Linux guide](https://github.com/moi-meta/moi/blob/v2.12.0/docs/linux.md), plus libsoup 3, a file portal or Zenity for file selection, BlueZ for Bluetooth and GdkPixbuf for optional large-photo decoding. There is no GTK application or WebView in Spool 2.
 

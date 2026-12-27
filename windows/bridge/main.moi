@@ -1,0 +1,55 @@
+;; Only the Windows 1.x host can read the original WebView2 databases.
+;; This process can write only to a disposable copy under SpoolTransfer.
+(import
+  moi
+  moi/files
+  moi/json
+  (open app/model)
+  (open app/projects))
+(def job (getenv "SPOOL_JOB"))
+(unless (and (string? job) (= (string-length job) 32)
+    (for-all (fn [c] (or (char<=? #\0 c #\9) (char<=? #\a c #\f))) (string->list job)))
+  (error 'transfer "Missing job"))
+(def root (files/open-root "SpoolTransfer"))
+(defn source-file [name] (string-append job "/" name))
+(defn dest [name] (source-file (string-append "ready/" name)))
+(defn snapshot [name reader]
+  (let-values [[x from] (files/read-snapshot root (dest name) reader)]
+    (unless (or x (eq? from :missing)) (error 'transfer "Unreadable destination"))
+    x))
+(defn write-row [name x]
+  (files/write-snapshot! root (dest name) (json/stringify x) json/parse))
+(defn import-one [i id]
+  (let* [path (source-file (string-append (number->string i) ".spool"))
+      p (unpack-project (files/read-bytes root path))]
+    (unless (equal? (v p 0) "project") (error 'transfer "Expected one project"))
+    (for-each (fn [pic]
+        (let [name (dest (car pic))]
+          (when (files/exists? root name) (error 'transfer "Duplicate image"))
+          (files/write-bytes! root name (cdr pic)))) (v p 2))
+    (change (v (v p 1) 0) 7 id)))
+(defn migrate []
+  (let* [prefs (json/parse (files/read-text root (source-file "prefs.json")))
+      n (v prefs 0) draft (v prefs 1) profile (v prefs 4)
+      old (snapshot "designs.json" decode)
+      state (or old (Studio-update initial {.fa (v prefs 2) .night (v prefs 3)
+            .profile (if (member profile profiles) profile "M220")
+            .color (v prefs 5) .black (v prefs 6)}))
+      ids (map (fn [i] (string-append "win-" job "-" (number->string i))) (iota n))
+      labels (map import-one (iota n) ids)
+      conflict (and draft (snapshot "draft.json" json/parse))
+      pending (and draft (import-one n (if conflict (uid)
+            (if (and (>= draft 0) (< draft n)) (list-ref ids draft) ""))))
+      all (append (Studio-library state) labels (if conflict (list pending) '()))
+      result (Studio-update state {.library all})]
+    (when (and pending (not conflict))
+      (write-row "draft.json" (vector pending -1 '#() #f "" #f #t)))
+    (unless (snapshot "tools.json" json/parse)
+      (write-row "tools.json" (vector '#() '#() (v prefs 7) (v prefs 9) (v prefs 8) "" "" 160 -1)))
+    (unless (snapshot "updates.json" json/parse)
+      (write-row "updates.json" (vector (v prefs 10) 0 "1.14.1" #f)))
+    (files/write-snapshot! root (dest "designs.json") (encode result) decode)
+    (unless (equal? all (Studio-library (snapshot "designs.json" decode)))
+      (error 'transfer "Verification failed"))
+    (files/write-text! root (dest "windows-v1.done") (number->string n))))
+(migrate)

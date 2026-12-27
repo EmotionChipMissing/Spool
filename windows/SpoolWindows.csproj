@@ -11,7 +11,7 @@
     <Authors>EmotionChipMissing</Authors>
     <Product>Spool</Product>
     <RootNamespace>Spool</RootNamespace>
-    <Version>1.14.1</Version>
+    <Version>1.14.2</Version>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <PublishSingleFile>true</PublishSingleFile>
@@ -23,7 +23,9 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Remove="verification/**/*.cs" />
+    <Compile Remove="verification/**/*.cs;dist/**/*.cs" />
+    <EmbeddedResource Include="dist/runtime.zip" LogicalName="Spool.Runtime" />
+    <EmbeddedResource Include="dist/transfer.boot" LogicalName="Spool.Importer" />
     <EmbeddedResource Include="signing/EmotionChipMissing.cer" LogicalName="Spool.Publisher" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
     <Content Include="../LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />

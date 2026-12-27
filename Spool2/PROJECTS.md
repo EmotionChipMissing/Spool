@@ -1,6 +1,6 @@
 # Spool 2 · Workshop and version 1 project files
 
-Use copies of existing files. Windows 2.0 uses a separate store. Export your 1.x library before switching. You can try every example here without sending anything to a printer.
+Use copies of existing files. To bring a Windows 1.x library into 2.0 automatically, install [the Windows bridge](../windows/README.md#upgrade-to-spool-2) from the 1.x Updates screen. You can try every example here without sending anything to a printer.
 
 ## Try a resistor batch
 

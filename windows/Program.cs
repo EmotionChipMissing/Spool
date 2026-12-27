@@ -12,7 +12,8 @@ static class Program
     [STAThread] static int Main(string[] args)
     {
         if(args is ["--apply-update"])return UpdateInstaller.RunWorker();
-        Test=args.Contains("--self-test");
+        bool isolated=args is ["--bridge-test"];
+        Test=isolated||args.Contains("--self-test");
         ApplicationConfiguration.Initialize();
         try{
             if(Test){
@@ -22,7 +23,16 @@ static class Program
                 Printing.Verify();
             }
             if(!Test)_=Task.Run(UpdateInstaller.CleanCache);
-            Application.Run(new Studio());
+            bool migrate=isolated||(!Test&&!args.Contains("--legacy"));
+            using var gate=new Mutex(true,isolated?null:@"Local\Spool-Windows-Upgrade-1",out var first);
+            if(!Test&&!first){MessageBox.Show("Spool is already open.","Spool");return 0;}
+            using var bridge=migrate?new WindowsBridge(isolated):null;
+            bool failed=false;
+            if(bridge!=null){
+                try{if(bridge.Resume())return 0;}
+                catch when(!isolated){failed=true;}
+            }
+            Application.Run(new Studio(failed?null:bridge,failed));
         }catch(Exception e){Fail(e);}
         return Result;
     }
@@ -43,7 +53,11 @@ sealed class Studio:Form
     CancellationTokenSource? updateTask;
     bool modified,updating,allowExit;
     CoreWebView2 Core=>browser.CoreWebView2;
-    public Studio(){
+    readonly WindowsBridge? bridge;
+    readonly bool failed;
+    public Studio(WindowsBridge? transfer,bool startupFailed){
+        bridge=transfer;
+        failed=startupFailed;
         Text="Spool"; BackColor=Color.FromArgb(249,248,253);
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         MinimumSize=new Size(940,650);
@@ -104,7 +118,27 @@ sealed class Studio:Form
             void Reply(object? value)=>Post(new{id,value});
             if(updating)throw new InvalidOperationException();
             switch(msg.GetProperty("op").GetString()){
-                case "init": Reply(new{models=Profile.Models,test=Program.Test,version=WindowsPackage.Current});break;
+                case "init": Reply(new{models=Profile.Models,test=Program.Test&&bridge==null,
+                    migrate=bridge!=null,failed,version=WindowsPackage.Current});break;
+                case "bridgeBegin" when bridge!=null:
+                case "bridgeBlock" when bridge!=null:
+                case "bridgeFinish" when bridge!=null:
+                    if(active!=null||modified||updateTask!=null)throw new InvalidOperationException();
+                    updating=true;
+                    try{
+                        switch(msg.GetProperty("op").GetString()){
+                            case "bridgeBegin":await Task.Run(bridge.Begin);break;
+                            case "bridgeBlock":bridge.Block(msg);break;
+                            default:
+                                await Task.Run(()=>bridge.Finish(msg.GetProperty("prefs")));
+                                allowExit=true;
+                                Close();
+                                return;
+                        }
+                        Reply(true);
+                    }catch(Exception e) when(Program.Test){Program.Fail(e);Close();}
+                    finally{updating=false;}
+                    break;
                 case "update":
                     if(Program.Test||updating||updateTask!=null)throw new InvalidOperationException();
                     var command=msg.GetProperty("command").GetString();

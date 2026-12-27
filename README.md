@@ -31,7 +31,9 @@ Back up important projects before upgrading. [Release notes and checksums](https
 
 **Android 8+ · ARM64** — Open the signed `SpoolMoi.apk` or check for updates inside the official 1.14.1 app. Install over it without uninstalling. The 2.0 app reads your library, draft, images, fonts, history and calibration. The development preview has a different app ID. Export preview projects and import copies if needed.
 
-**Windows x64** — Export your library from 1.x first. Extract the entire 2.0 archive into a new writable directory and run `next.exe`. Use **Saved → Project files → Open project or backup**. Reimport custom fonts and verify your work before removing the old installation. The Windows 1.x updater skips the new runtime. Windows may show an unknown publisher warning for the self-signed EmotionChipMissing certificate. No trust-store changes are required.
+**Windows x64** — Already using Spool 1.x? Close other copies, open **Updates → Check now** and accept [1.14.2 for Windows](https://github.com/EmotionChipMissing/Spool/releases/tag/v1.14.2-windows). Choose **Install and restart**. The update opens 2.0.0 automatically and copies your library locally, including templates, images, custom fonts and your draft. Keep using the same shortcut. [How migration and recovery work](windows/README.md#upgrade-to-spool-2)
+
+For a fresh install, extract the full 2.0 ZIP into a writable folder and run `next.exe`. Windows may show an unknown publisher warning for the self-signed EmotionChipMissing certificate. No trust-store changes are required.
 
 **Linux x64** — Extract the archive, keep its files together and run `./next`. Built on Ubuntu 24.04. See [desktop dependencies](Spool2/README.md#install-spool).
 
