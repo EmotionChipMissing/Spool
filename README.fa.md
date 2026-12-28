@@ -12,6 +12,16 @@
 
 <img src="Spool2/verification/screens/fa.png" alt="رابط فارسی اسپول ۲" width="72%">
 
+### اندروید روی پیکسل ۳ ایکس‌ال
+
+<p align="center" dir="rtl">
+  <a href="Spool2/verification/screens/android/fa-home.png"><img src="Spool2/verification/screens/android/fa-home.png" alt="صفحهٔ خانهٔ اسپول با میان‌برهای متن، تصویر، کد QR و بارکد" width="30%"></a>&ensp;
+  <a href="Spool2/verification/screens/android/fa-electronics.png"><img src="Spool2/verification/screens/android/fa-electronics.png" alt="قالب‌های الکترونیک در حالت تیره با برچسب‌های مقاومت و خازن" width="30%"></a>&ensp;
+  <a href="Spool2/verification/screens/android/fa-editor.png"><img src="Spool2/verification/screens/android/fa-editor.png" alt="ویرایش لایهٔ متن روی برچسب قهوه با کاغذ خاکی" width="30%"></a>
+</p>
+
+[انتخاب کاغذ برچسب](Spool2/verification/screens/android/fa-paper.png) · [تنظیم چاپگر](Spool2/verification/screens/android/fa-printer.png)
+
 </div>
 
 <div dir="rtl" lang="fa">

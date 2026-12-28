@@ -14,6 +14,16 @@
 
 <img src="Spool2/verification/screens/home.png" alt="Spool 2 on Linux" width="72%">
 
+### Android on Pixel 3 XL
+
+<p align="center">
+  <a href="Spool2/verification/screens/android/en-home.png"><img src="Spool2/verification/screens/android/en-home.png" alt="Spool Home with shortcuts for text, images, QR codes and barcodes" width="30%"></a>&ensp;
+  <a href="Spool2/verification/screens/android/en-electronics.png"><img src="Spool2/verification/screens/android/en-electronics.png" alt="Electronics templates in dark mode, with resistor and capacitor labels" width="30%"></a>&ensp;
+  <a href="Spool2/verification/screens/android/en-editor.png"><img src="Spool2/verification/screens/android/en-editor.png" alt="Editing the Colombia text layer on a coffee label with Khaki paper" width="30%"></a>
+</p>
+
+[Choose label paper](Spool2/verification/screens/android/en-paper.png) · [Set up a printer](Spool2/verification/screens/android/en-printer.png)
+
 </div>
 
 ## What's new in 2.0.4
