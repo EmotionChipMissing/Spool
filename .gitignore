@@ -1,7 +1,7 @@
 # Build output, tool caches and local settings
 /build/
 /dist/
-/Spool2/verification/build/
+/verification/build/
 .local/
 .gradle/
 .idea/

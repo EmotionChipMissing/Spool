@@ -94,3 +94,7 @@ See [verification instructions](verification/README.md) and [upstream notes](MOI
 - An isolated verification build on a Pixel 3 XL used Adreno 630 Vulkan. The renderer and action checks passed. The tour exercised 123 screen states in English and another 123 in Farsi. It was removed after testing. The signed release APK has ID `studio.spool.moi`, version code 29 and the same signing certificate as 2.0.3. It was verified separately from the device tour.
 - All three hardware renderer checks covered 145 built-in templates, 22 codes, 435 thumbnail images and the exact Nidec print fixture. Jobs were simulated. No labels were sent.
 - The existing Windows signing identity was used for both Windows packages. The 2.0.3 handoff script verified the update ZIP against the signed manifest without installing it. A self-signed certificate can still trigger a Windows trust warning. No machine trust settings were changed.
+
+## Repository root build
+
+The project built from a clean Git export with `moi.json` and `main.moi` at the repository root. Moi 2.12.0 passed the compiler, formatting and lint checks. Windows x64 and Linux x64 each passed 114 unit tests, 113 UI checks and the hardware renderer suite. The Android ARM64 preview built successfully. The isolated Pixel 3 XL verification app passed the renderer checks and 123 screens per language in English and Persian. Tests used simulated jobs.

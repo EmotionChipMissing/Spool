@@ -2,7 +2,7 @@
 
 <div align="center" dir="rtl" lang="fa">
 
-<img src="Spool2/icon.png" alt="" width="68">
+<img src="icon.png" alt="" width="68">
 
 # اسپول (Spool)
 
@@ -10,17 +10,17 @@
 
 [**اندروید · APK**](https://github.com/EmotionChipMissing/Spool/releases/latest/download/SpoolMoi.apk)　·　[**ویندوز ۶۴ بیتی · ZIP**](https://github.com/EmotionChipMissing/Spool/releases/latest/download/Spool-Windows-x64.zip)　·　[**لینوکس ۶۴ بیتی**](https://github.com/EmotionChipMissing/Spool/releases/latest/download/Spool-Linux-x64.tar.gz)
 
-<img src="Spool2/verification/screens/fa.png" alt="رابط فارسی اسپول ۲" width="72%">
+<img src="verification/screens/fa.png" alt="رابط فارسی اسپول ۲" width="72%">
 
 ### اندروید روی پیکسل ۳ ایکس‌ال
 
 <p align="center" dir="rtl">
-  <a href="Spool2/verification/screens/android/fa-home.png"><img src="Spool2/verification/screens/android/fa-home.png" alt="صفحهٔ خانهٔ اسپول با میان‌برهای متن، تصویر، کد QR و بارکد" width="30%"></a>&ensp;
-  <a href="Spool2/verification/screens/android/fa-electronics.png"><img src="Spool2/verification/screens/android/fa-electronics.png" alt="قالب‌های الکترونیک در حالت تیره با برچسب‌های مقاومت و خازن" width="30%"></a>&ensp;
-  <a href="Spool2/verification/screens/android/fa-editor.png"><img src="Spool2/verification/screens/android/fa-editor.png" alt="ویرایش لایهٔ متن روی برچسب قهوه با کاغذ خاکی" width="30%"></a>
+  <a href="verification/screens/android/fa-home.png"><img src="verification/screens/android/fa-home.png" alt="صفحهٔ خانهٔ اسپول با میان‌برهای متن، تصویر، کد QR و بارکد" width="30%"></a>&ensp;
+  <a href="verification/screens/android/fa-electronics.png"><img src="verification/screens/android/fa-electronics.png" alt="قالب‌های الکترونیک در حالت تیره با برچسب‌های مقاومت و خازن" width="30%"></a>&ensp;
+  <a href="verification/screens/android/fa-editor.png"><img src="verification/screens/android/fa-editor.png" alt="ویرایش لایهٔ متن روی برچسب قهوه با کاغذ خاکی" width="30%"></a>
 </p>
 
-[انتخاب کاغذ برچسب](Spool2/verification/screens/android/fa-paper.png) · [تنظیم چاپگر](Spool2/verification/screens/android/fa-printer.png)
+[انتخاب کاغذ برچسب](verification/screens/android/fa-paper.png) · [تنظیم چاپگر](verification/screens/android/fa-printer.png)
 
 </div>
 
@@ -29,25 +29,25 @@
 ## تازه‌های اسپول ۲٫۰٫۴
 
 - **جابه‌جایی لایه‌های زیرین** در ویندوز و لینوکس، ابتدا لایهٔ موردنظر را از فهرست لایه‌ها انتخاب کنید. سپس از هر نقطه‌ای داخل کادر انتخاب، آن را بکشید. با یک کلیک، بالاترین لایهٔ نمایان و باز انتخاب می‌شود. با نگه داشتن **Alt** و کلیک کردن، لایه‌های روی هم را به‌ترتیب انتخاب کنید. اگر هنگام کشیدن **Alt** را نگه دارید، چسبیدن خودکار موقتاً غیرفعال می‌شود.
-- **حرکت جداگانهٔ الگوها در جست‌وجو** در نسخهٔ دسکتاپ، با تایپ یا پاک کردن هر حرف، الگوها به‌آرامی به جای جدیدشان می‌روند. می‌توانید روی الگوهای در حال حرکت هم کلیک کنید. [نمای جست‌وجوی فارسی](Spool2/tests/baselines/desktop-search-fa.png)
+- **حرکت جداگانهٔ الگوها در جست‌وجو** در نسخهٔ دسکتاپ، با تایپ یا پاک کردن هر حرف، الگوها به‌آرامی به جای جدیدشان می‌روند. می‌توانید روی الگوهای در حال حرکت هم کلیک کنید. [نمای جست‌وجوی فارسی](tests/baselines/desktop-search-fa.png)
 - **پیش‌نمایش‌های واضح‌تر** در هر سه سیستم‌عامل، لبه‌های آیکون‌ها نرم‌تر و جزئیات الگوها واضح‌تر شده‌اند. با زدن روی ذره‌بین می‌توانید تایپ کنید و دور کادر جست‌وجو به‌طور کامل روشن می‌شود.
 
 برای امتحان کردن این قابلیت، در نسخهٔ دسکتاپ الگوی «مواد غذایی» (<bdi>Pantry</bdi>) را باز کنید. «دایره» را از فهرست لایه‌ها انتخاب کنید و ماوس را روی کلمهٔ <bdi>Basil</bdi> بکشید. دایره حرکت می‌کند و نوشته سر جایش می‌ماند. برای بازگرداندن تغییر، کلیدهای <bdi>Ctrl + Z</bdi> را بزنید.
 
 **برای اجرای اسپول در هر سه سیستم‌عامل، شتاب‌دهی سخت‌افزاری گرافیک لازم است.** اگر برنامه نتواند از پردازندهٔ گرافیکی استفاده کند، اجرا متوقف می‌شود. در این صورت درایور گرافیک را بررسی کنید.
 
-[الگوها در لینوکس](Spool2/verification/screens/fa.png) · [خانه در ویندوز](Spool2/verification/screens/windows-home.png) · [انتخاب کاغذ](Spool2/verification/screens/new-label.png)
+[الگوها در لینوکس](verification/screens/fa.png) · [خانه در ویندوز](verification/screens/windows-home.png) · [انتخاب کاغذ](verification/screens/new-label.png)
 
-![ویرایشگر ویندوز با برچسب مقاومت و تنظیمات متن](Spool2/verification/screens/windows-editor.png)
+![ویرایشگر ویندوز با برچسب مقاومت و تنظیمات متن](verification/screens/windows-editor.png)
 
 ## امکانات اسپول ۲
 
 - در هر سه سیستم‌عامل از یک ویرایشگر مشترک با هستهٔ Moi استفاده می‌کنید. از بخش چاپگر، زبان برنامه را تغییر دهید. در رایانه با <kbd>Ctrl</kbd> + <kbd>K</kbd> فرمان‌ها را جست‌وجو کنید.
 - پشتیبانی آزمایشی از چاپگرهای **Cat / Kitty** با بلوتوث کم‌مصرف و **Brother PT-P750W** با وای‌فای اضافه شده است.
-- در آزمایش پیمایش روی پیکسل ۳ ایکس‌ال، میانهٔ تأخیر تخمینی حرکت صفحه از ۱۶۸ به ۶۸ میلی‌ثانیه رسید. [جزئیات آزمایش](Spool2/PARITY.md)
+- در آزمایش پیمایش روی پیکسل ۳ ایکس‌ال، میانهٔ تأخیر تخمینی حرکت صفحه از ۱۶۸ به ۶۸ میلی‌ثانیه رسید. [جزئیات آزمایش](PARITY.md)
 - برای ساخت ۱۳ برچسب مقاومت، در کارگاه سری E12 را انتخاب کنید و بازهٔ ۱۰۰۰ تا ۱۰۰۰۰ اهم را وارد کنید. برای آی‌سی، باتری و کد QR دیتاشیت هم می‌توانید برچسب بسازید.
 
-[پیش‌نمایش چاپ گروهی](Spool2/verification/screens/series.png) · [تنظیمات چاپگر](Spool2/verification/screens/printers-fa.png) · [راهنمای کارگاه](Spool2/PROJECTS.md)
+[پیش‌نمایش چاپ گروهی](verification/screens/series.png) · [تنظیمات چاپگر](verification/screens/printers-fa.png) · [راهنمای کارگاه](PROJECTS.md)
 
 ## نصب و به‌روزرسانی
 
@@ -61,7 +61,7 @@
 
 اگر نسخهٔ ۲ را دارید، از بخش به‌روزرسانی‌ها نسخهٔ ۲٫۰٫۴ را نصب کنید. برای نصب تازه، محتوای فایل `Spool-Windows-x64.zip` را در پوشه‌ای با دسترسی نوشتن استخراج و `Spool.exe` را اجرا کنید. فایل جداگانهٔ `-signed.zip` برای به‌روزرسانی خودکار است. برای سازگاری با نسخه‌های قدیمی، یک نسخهٔ امضاشده و مخفی از `next.exe` باقی می‌ماند. نام‌ و نماد سفارشی میان‌برها حفظ می‌شوند. اگر نماد قدیمی در نوار وظیفه باقی ماند، میان‌بر را بردارید و `Spool.exe` را دوباره سنجاق کنید. امضای برنامه با گواهی خودامضای EmotionChipMissing انجام شده و ممکن است ویندوز ناشر را ناشناس نشان دهد. نیازی به نصب گواهی نیست.
 
-**لینوکس ۶۴ بیتی** — همهٔ فایل‌ها را در یک پوشه استخراج کنید و `./Spool` را اجرا کنید. برای افزودن نشان اسپول به فهرست برنامه‌ها، پس از انتخاب محل نهایی پوشه، دستور `./install-desktop.sh` را اجرا کنید. این نسخه روی اوبونتو ۲۴٫۰۴ ساخته شده است. [پیش‌نیازها](Spool2/README.md#install-spool)
+**لینوکس ۶۴ بیتی** — همهٔ فایل‌ها را در یک پوشه استخراج کنید و `./Spool` را اجرا کنید. برای افزودن نشان اسپول به فهرست برنامه‌ها، پس از انتخاب محل نهایی پوشه، دستور `./install-desktop.sh` را اجرا کنید. این نسخه روی اوبونتو ۲۴٫۰۴ ساخته شده است. [پیش‌نیازها](GUIDE.md#linux-dependencies)
 
 ## طراحی و چاپ
 
@@ -69,7 +69,7 @@
 
 ## یک نمونه چاپ گروهی
 
-از [مجموعهٔ رادیو](Spool2/tests/baselines/fa-radio.png) قالب تضعیف‌کنندهٔ RF را باز کنید. **چاپ ← چاپ گروهی** را بزنید و مقادیر <code dir="ltr">3 dB, 6 dB, 10 dB</code> را وارد کنید. اگر شماره‌گذاری روشن باشد، سه برچسب با شناسه‌های F05 تا F07 و بارکدهای متناظر آماده می‌شوند.
+از [مجموعهٔ رادیو](tests/baselines/fa-radio.png) قالب تضعیف‌کنندهٔ RF را باز کنید. **چاپ ← چاپ گروهی** را بزنید و مقادیر <code dir="ltr">3 dB, 6 dB, 10 dB</code> را وارد کنید. اگر شماره‌گذاری روشن باشد، سه برچسب با شناسه‌های F05 تا F07 و بارکدهای متناظر آماده می‌شوند.
 
 ## ۱۴۵ قالب قابل ویرایش
 
@@ -78,10 +78,10 @@
 <tr><th align="right">گروه</th><th>تعداد طرح</th><th align="right">نمونه‌ها</th></tr>
 </thead>
 <tbody>
-<tr><td><a href="Spool2/tests/baselines/fa-radio.png">رادیو و مخابرات</a></td><td align="center">۳۰</td><td>آنتن، فیلتر، بی‌سیم دستی، کابل شبکه و جفت فیبر نوری</td></tr>
-<tr><td><a href="Spool2/tests/baselines/electronics.png">الکترونیک</a></td><td align="center">۵۰</td><td>مقاومت، خازن، ترانزیستور، آی‌سی و کانکتور</td></tr>
-<tr><td><a href="Spool2/tests/baselines/fa-templates.png">عمومی</a></td><td align="center">۵۰</td><td>ظرف مواد غذایی، جعبه، کشوی ابزار، برچسب قیمت و شناسهٔ مرسوله</td></tr>
-<tr><td><a href="Spool2/tests/baselines/gothic.png">گوتیک</a></td><td align="center">۱۵</td><td>برچسب مالکیت کتاب، شمع، شیشهٔ عطر و مهر گرد</td></tr>
+<tr><td><a href="tests/baselines/fa-radio.png">رادیو و مخابرات</a></td><td align="center">۳۰</td><td>آنتن، فیلتر، بی‌سیم دستی، کابل شبکه و جفت فیبر نوری</td></tr>
+<tr><td><a href="tests/baselines/electronics.png">الکترونیک</a></td><td align="center">۵۰</td><td>مقاومت، خازن، ترانزیستور، آی‌سی و کانکتور</td></tr>
+<tr><td><a href="tests/baselines/fa-templates.png">عمومی</a></td><td align="center">۵۰</td><td>ظرف مواد غذایی، جعبه، کشوی ابزار، برچسب قیمت و شناسهٔ مرسوله</td></tr>
+<tr><td><a href="tests/baselines/gothic.png">گوتیک</a></td><td align="center">۱۵</td><td>برچسب مالکیت کتاب، شمع، شیشهٔ عطر و مهر گرد</td></tr>
 </tbody>
 </table>
 
@@ -106,15 +106,15 @@
 </tbody>
 </table>
 
-[فهرست مدل‌ها و راهنمای اتصال](Spool2/README.md#wireless-printers-in-20) را ببینید. دو خانوادهٔ جدید با شبیه‌سازی بررسی شده‌اند و هنوز به آزمایش چاپ واقعی نیاز دارند. برای شروع یک برچسب چاپ کنید. اتصال USB و مدل DYMO LabelWriter 320 در این نسخه پشتیبانی نمی‌شوند.
+[فهرست مدل‌ها و راهنمای اتصال](GUIDE.md#wireless-printers) را ببینید. دو خانوادهٔ جدید با شبیه‌سازی بررسی شده‌اند و هنوز به آزمایش چاپ واقعی نیاز دارند. برای شروع یک برچسب چاپ کنید. اتصال USB و مدل DYMO LabelWriter 320 در این نسخه پشتیبانی نمی‌شوند.
 
 ## کد منبع و مجوز
 
-[کد اسپول ۲](Spool2/) · [راهنمای کاربری به انگلیسی](GUIDE.md) · [راهنمای ساخت](Spool2/README.md#build-and-verify) · [مجوز MIT](LICENSE)
+[کد اسپول ۲](main.moi) · [راهنمای کاربری به انگلیسی](GUIDE.md) · [راهنمای ساخت](README.md#build-and-verify) · [مجوز MIT](LICENSE)
 
-کد مشترک اندروید، ویندوز و لینوکس در پوشهٔ [Spool2](Spool2/) است. برای ساخت برنامه، فرمان‌های Moi را در همین پوشه اجرا کنید.
+اندروید، ویندوز و لینوکس از یک پروژهٔ مشترک Moi استفاده می‌کنند. فرمان‌های ساخت و آزمون را از ریشهٔ مخزن، کنار فایل‌های [`moi.json`](moi.json) و [`main.moi`](main.moi)، اجرا کنید.
 
-[کد نسخهٔ ۱](https://github.com/EmotionChipMissing/Spool/tree/v1.14.1) · [راهنمای اندروید نسخهٔ ۱](https://github.com/EmotionChipMissing/Spool/blob/v1.14.1/GUIDE.md) · [انتقال کتابخانهٔ ویندوز و بازیابی آن](windows/README.md#upgrade-to-spool-2)
+[کد نسخهٔ ۱](https://github.com/EmotionChipMissing/Spool/tree/v1.14.1) · [راهنمای اندروید نسخهٔ ۱](https://github.com/EmotionChipMissing/Spool/blob/v1.14.1/GUIDE.md) · [انتقال کتابخانهٔ ویندوز و بازیابی آن](GUIDE.md#upgrade-to-spool-2)
 
 مجوز قلم‌ها و کتابخانه‌های جانبی و حقوق تصاویر و نشان‌های تجاری محفوظ است. اسپول برنامه‌ای مستقل از سازندگان چاپگر است.
 
