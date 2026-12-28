@@ -1,7 +1,8 @@
 # Build output, tool caches and local settings
 /build/
 /dist/
-/verification/build/
+/Spool2/verification/build/
+.local/
 .gradle/
 .idea/
 __pycache__/

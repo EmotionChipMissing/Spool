@@ -2,7 +2,7 @@
 
 <div align="center">
 
-<img src="icon.png" alt="" width="68">
+<img src="Spool2/icon.png" alt="" width="68">
 
 # Spool
 
@@ -57,16 +57,16 @@ Edit text in English and Persian, import fonts and images, draw, add barcodes or
 
 ## Try a batch
 
-Open **RF attenuator** from the [RF collection](screenshots/rf-comms.png). Choose **Print → Batch print** and enter `3 dB, 6 dB, 10 dB`. Keep numbering on to generate three labels with matching drawer IDs and barcodes, from F05 to F07. [See the walkthrough](GUIDE.md#rf-and-communications).
+Open **RF attenuator** from the [RF collection](Spool2/tests/baselines/radio.png). Choose **Print → Batch print** and enter `3 dB, 6 dB, 10 dB`. Keep numbering on to generate three labels with matching drawer IDs and barcodes, from F05 to F07. [See the walkthrough](GUIDE.md#rf-and-communications).
 
 ## 145 editable templates
 
 | Collection | Designs | Examples |
 | --- | ---: | --- |
-| [RF & Comms](screenshots/rf-comms.png) | 30 | Antennas, filters, handheld radios, Ethernet cables and fiber pairs |
-| [Electronics](screenshots/resistor.png) | 50 | Resistors, capacitors, transistors, ICs and connectors |
-| [General](screenshots/home.png) | 50 | Pantry jars, storage bins, tool drawers, price tags and parcel IDs |
-| [Gothic](screenshots/gallery.png) | 15 | Bookplates, candles, apothecary bottles and round seals |
+| [RF & Comms](Spool2/tests/baselines/radio.png) | 30 | Antennas, filters, handheld radios, Ethernet cables and fiber pairs |
+| [Electronics](Spool2/tests/baselines/electronics.png) | 50 | Resistors, capacitors, transistors, ICs and connectors |
+| [General](Spool2/tests/baselines/templates.png) | 50 | Pantry jars, storage bins, tool drawers, price tags and parcel IDs |
+| [Gothic](Spool2/tests/baselines/gothic.png) | 15 | Bookplates, candles, apothecary bottles and round seals |
 
 ## Printer support
 
@@ -86,8 +86,10 @@ Open **RF attenuator** from the [RF collection](screenshots/rf-comms.png). Choos
 
 ## Source and license
 
-[Spool 2 source](Spool2/) · [Build guide](Spool2/README.md#build-and-verify) · [Verification](Spool2/verification/README.md) · [MIT license](LICENSE)
+[User guide](GUIDE.md) · [Build guide](Spool2/README.md#build-and-verify) · [Verification](Spool2/verification/README.md) · [MIT license](LICENSE)
 
-Use the **Spool2** directory for all 2.x builds. The root-level Android code and `windows/` are retained for 1.x. [Previous version](https://github.com/EmotionChipMissing/Spool/tree/v1.14.1) · [1.x Android guide](GUIDE.md) · [1.x Windows guide](windows/README.md)
+Android, Windows and Linux share one Moi project. Run build and test commands from [Spool2/](Spool2/).
+
+[1.x source](https://github.com/EmotionChipMissing/Spool/tree/v1.14.1) · [1.x Android guide](https://github.com/EmotionChipMissing/Spool/blob/v1.14.1/GUIDE.md) · [Windows migration and recovery](windows/README.md#upgrade-to-spool-2)
 
 Fonts, third-party libraries, product imagery and trademarks retain their respective terms. Spool is independent of the printer manufacturers.

@@ -1,4 +1,4 @@
-# Preserve the exact build inputs, including the files in the pinned device package.
+# Preserve the exact build inputs, including the files in the pinned Spool host package.
 * -text
 *.md text eol=lf
 *.png binary

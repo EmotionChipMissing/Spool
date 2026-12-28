@@ -1,5 +1,0 @@
-(library (spool-device)
-  (export canvas-name service-name)
-  (import (chezscheme))
-  (define canvas-name "paper")
-  (define service-name "hardware"))

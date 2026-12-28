@@ -1,6 +1,6 @@
 # Spool 2 · Workshop and version 1 project files
 
-Use copies of existing files. To bring a Windows 1.x library into 2.0 automatically, install [the Windows bridge](../windows/README.md#upgrade-to-spool-2) from the 1.x Updates screen. You can try every example here without sending anything to a printer.
+Use copies of existing files. To bring a Windows 1.x library into 2.0 automatically, install [the Windows bridge](https://github.com/EmotionChipMissing/Spool/blob/main/windows/README.md#upgrade-to-spool-2) from the 1.x Updates screen. You can try every example here without sending anything to a printer.
 
 ## Try a resistor batch
 
@@ -23,7 +23,7 @@ Open **Tools** in the editor on any platform. Choose **Drawing tools**, **Guides
 
 After an interruption, relaunch Spool to recover the last unfinished draft. Save the design before intentionally discarding a draft. **Print history** keeps up to 24 recent transfers on this device. Choose **Reprint** and confirm the preview. A completed transfer cannot tell you if the paper jammed. Clear the history to remove the entries.
 
-The Android home-screen widget is pending. Open **Print history** from inside the preview.
+On Android, the home-screen widget opens a print preview. Tapping the widget never sends a label to the printer.
 
 ## Move a project or restore a library
 

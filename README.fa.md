@@ -2,7 +2,7 @@
 
 <div align="center" dir="rtl" lang="fa">
 
-<img src="icon.png" alt="" width="68">
+<img src="Spool2/icon.png" alt="" width="68">
 
 # اسپول (Spool)
 
@@ -59,7 +59,7 @@
 
 ## یک نمونه چاپ گروهی
 
-از [مجموعهٔ رادیو](screenshots/rf-comms.png) قالب تضعیف‌کنندهٔ RF را باز کنید. **چاپ ← چاپ گروهی** را بزنید و مقادیر <code dir="ltr">3 dB, 6 dB, 10 dB</code> را وارد کنید. اگر شماره‌گذاری روشن باشد، سه برچسب با شناسه‌های F05 تا F07 و بارکدهای متناظر آماده می‌شوند.
+از [مجموعهٔ رادیو](Spool2/tests/baselines/fa-radio.png) قالب تضعیف‌کنندهٔ RF را باز کنید. **چاپ ← چاپ گروهی** را بزنید و مقادیر <code dir="ltr">3 dB, 6 dB, 10 dB</code> را وارد کنید. اگر شماره‌گذاری روشن باشد، سه برچسب با شناسه‌های F05 تا F07 و بارکدهای متناظر آماده می‌شوند.
 
 ## ۱۴۵ قالب قابل ویرایش
 
@@ -68,10 +68,10 @@
 <tr><th align="right">گروه</th><th>تعداد طرح</th><th align="right">نمونه‌ها</th></tr>
 </thead>
 <tbody>
-<tr><td><a href="screenshots/rf-comms.png">رادیو و مخابرات</a></td><td align="center">۳۰</td><td>آنتن، فیلتر، بی‌سیم دستی، کابل شبکه و جفت فیبر نوری</td></tr>
-<tr><td><a href="screenshots/resistor.png">الکترونیک</a></td><td align="center">۵۰</td><td>مقاومت، خازن، ترانزیستور، آی‌سی و کانکتور</td></tr>
-<tr><td><a href="screenshots/persian-home.png">عمومی</a></td><td align="center">۵۰</td><td>ظرف مواد غذایی، جعبه، کشوی ابزار، برچسب قیمت و شناسهٔ مرسوله</td></tr>
-<tr><td><a href="screenshots/gallery.png">گوتیک</a></td><td align="center">۱۵</td><td>برچسب مالکیت کتاب، شمع، شیشهٔ عطر و مهر گرد</td></tr>
+<tr><td><a href="Spool2/tests/baselines/fa-radio.png">رادیو و مخابرات</a></td><td align="center">۳۰</td><td>آنتن، فیلتر، بی‌سیم دستی، کابل شبکه و جفت فیبر نوری</td></tr>
+<tr><td><a href="Spool2/tests/baselines/electronics.png">الکترونیک</a></td><td align="center">۵۰</td><td>مقاومت، خازن، ترانزیستور، آی‌سی و کانکتور</td></tr>
+<tr><td><a href="Spool2/tests/baselines/fa-templates.png">عمومی</a></td><td align="center">۵۰</td><td>ظرف مواد غذایی، جعبه، کشوی ابزار، برچسب قیمت و شناسهٔ مرسوله</td></tr>
+<tr><td><a href="Spool2/tests/baselines/gothic.png">گوتیک</a></td><td align="center">۱۵</td><td>برچسب مالکیت کتاب، شمع، شیشهٔ عطر و مهر گرد</td></tr>
 </tbody>
 </table>
 
@@ -100,9 +100,11 @@
 
 ## کد منبع و مجوز
 
-[کد اسپول ۲](Spool2/) · [راهنمای ساخت](Spool2/README.md#build-and-verify) · [مجوز MIT](LICENSE)
+[کد اسپول ۲](Spool2/) · [راهنمای کاربری به انگلیسی](GUIDE.md) · [راهنمای ساخت](Spool2/README.md#build-and-verify) · [مجوز MIT](LICENSE)
 
-برای ساخت نسخهٔ ۲ از پوشهٔ `Spool2` استفاده کنید. کد اندروید در ریشهٔ مخزن و پوشهٔ `windows` مربوط به نسخهٔ ۱ هستند. [نسخهٔ قبلی](https://github.com/EmotionChipMissing/Spool/tree/v1.14.1) · [راهنمای اندروید نسخهٔ ۱](GUIDE.md) · [راهنمای ویندوز نسخهٔ ۱](windows/README.md)
+کد مشترک اندروید، ویندوز و لینوکس در پوشهٔ [Spool2](Spool2/) است. برای ساخت برنامه، فرمان‌های Moi را در همین پوشه اجرا کنید.
+
+[کد نسخهٔ ۱](https://github.com/EmotionChipMissing/Spool/tree/v1.14.1) · [راهنمای اندروید نسخهٔ ۱](https://github.com/EmotionChipMissing/Spool/blob/v1.14.1/GUIDE.md) · [انتقال کتابخانهٔ ویندوز و بازیابی آن](windows/README.md#upgrade-to-spool-2)
 
 مجوز قلم‌ها و کتابخانه‌های جانبی و حقوق تصاویر و نشان‌های تجاری محفوظ است. اسپول برنامه‌ای مستقل از سازندگان چاپگر است.
 
